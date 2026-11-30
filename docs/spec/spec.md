@@ -417,9 +417,9 @@ A connector MAY supply pool-level properties of its own, derived from its option
 
 ### 4.8. XA data sources
 
-1. An XA pool is created when the condition of step 1 of [§4.7](#47-pool-creation) holds. Only `maxOpenConnections`, when greater than `0`, and `maxConnectionLifeTime`, when greater than `0` (truncated to whole seconds), are applied; the other fields of the pool configuration are ignored, and the validation of steps 3 and 4 of [§4.7](#47-pool-creation) is not performed. The client initializer logs a warning when a field that the XA pool ignores has a value other than its default ([§4.2](#42-configuration)).
-2. An XA data source requires the Ballerina transaction manager. When the data source class implements `javax.sql.XADataSource` but the transaction manager is not enabled, no XA pool is created, and the outcome is driver-defined: a regular pool is created only when the driver can provide connections from the class as a `javax.sql.DataSource`, and otherwise the client initializer returns an `sql:ApplicationError` ([§4.7](#47-pool-creation), step 5). When a regular pool is created, in a transaction the connection is enlisted through its XA resource ([§13](#13-transactions)).
-3. XA pools have no metrics ([§16](#16-observability)).
+1. An XA pool is a pool of XA connections, managed by a different pool implementation from the regular pool. It is created when the condition of step 1 of [§4.7](#47-pool-creation) holds: the connector gives a data source class name, the class implements `javax.sql.XADataSource`, and the Ballerina transaction manager is enabled. Of the pool configuration, the XA pool applies only `maxOpenConnections`, when greater than `0`, and `maxConnectionLifeTime`, when greater than `0` (truncated to whole seconds). It ignores the other fields and does not validate any field (steps 3 and 4 of [§4.7](#47-pool-creation)). The client initializer logs a warning for each ignored field that has a value other than its default ([§4.2](#42-configuration)).
+2. When the data source class implements `javax.sql.XADataSource` but the transaction manager is not enabled, the client gets a regular pool ([§4.7](#47-pool-creation)) created from the class. This requires the class to implement `javax.sql.DataSource` as well; otherwise the client initializer returns an `sql:ApplicationError` (step 5 of [§4.7](#47-pool-creation)). In a transaction, a connection of such a pool is enlisted through its XA resource ([§13](#13-transactions)).
+3. XA pools have no metrics, because the metrics of [§16](#16-observability) are reported by the regular pool implementation.
 4. When an XA pool cannot be created, for example because the data source class has no constructor without arguments or its constructor fails, or because a property of the options map is unknown to the class or has a value that cannot be converted, the client initializer returns an `sql:ApplicationError`, as for a regular pool.
 
 ### 4.9. Compile-time validation
@@ -494,14 +494,14 @@ The SQL text, not the parameter values, appears in the message of errors that re
 
 The `sql:queryConcat` function returns one `sql:ParameterizedQuery` built from the `sql:ParameterizedQuery` arguments, in argument order:
 
-1. With no argument, it returns a new query template whose `strings` and `insertions` are both empty.
+1. With no argument, it returns the empty query template ``` `` ```.
 2. With one argument, it returns that argument itself, not a copy.
 3. With two or more arguments, it returns a new query template in which:
     1. the last member of the `strings` of each argument and the first member of the `strings` of the next argument are joined into one member, so that the text between two arguments is contiguous;
     2. all other members of `strings` are kept, in order;
     3. `insertions` is the concatenation of the `insertions` of the arguments, in argument order; the parameter values themselves are not copied;
-    4. an argument whose `strings` is empty contributes nothing, and its `insertions` are discarded. Insertions are discarded only from an argument whose fields were assigned directly (rule 6 of [§5.2](#52-query-templates)); the empty query templates of rule 1 and of rule 1 of [§5.5](#55-array-flattening) have no insertions.
-4. The result of rule 3 has exactly one more member in `strings` than in `insertions` whenever every argument has.
+    4. an argument whose `strings` is empty contributes nothing, and its `insertions` are discarded.
+4. Every query template constructed from a backtick template has exactly one more member in `strings` than in `insertions`, as the Ballerina language specifies for raw templates, and so does the result of rule 3 when every argument does. An argument can break this only when its fields were assigned directly (rule 6 of [§5.2](#52-query-templates)).
 
 For example, `` sql:queryConcat(`A${1}B`, `C${2}`, `${3}D`, ``, `E`) `` has `strings` `["A", "BC", "", "DE"]` and `insertions` `[1, 2, 3]`.
 
@@ -509,7 +509,7 @@ For example, `` sql:queryConcat(`A${1}B`, `C${2}`, `${3}D`, ``, `E`) `` has `str
 
 The `sql:arrayFlattenQuery` function returns a `sql:ParameterizedQuery` that binds each member of its `sql:Value[]` argument as a separate parameter, separated by `, ` in the SQL text:
 
-1. For an empty array, it returns a query template whose `strings` and `insertions` are both empty, so it contributes no SQL text to a concatenation.
+1. For an empty array, it returns the empty query template ``` `` ```, so it contributes no SQL text and no parameter to a concatenation.
 2. For an array of `n` members, `strings` is `""`, followed by `n - 1` members `", "`, followed by `""`, and `insertions` holds the members of the array in order.
 3. Each member is one parameter, whatever its type. A member that is itself an array is bound as one array parameter ([§6](#6-parameter-binding)), not flattened further; a `()` member is bound as SQL `NULL`.
 
@@ -551,11 +551,14 @@ With `names` `["Anne", "Bob"]`, `q.strings` is `["SELECT * FROM students WHERE a
 The following illustrates rule 5 of [§5.3](#53-sql-text-construction).
 
 ```ballerina
-function countAbove(sql:Client db, string tableName, int id) returns int|sql:Error {
+type CountedTable "students"|"teachers";
+
+function countAbove(sql:Client db, CountedTable tableName, int id) returns int|sql:Error {
     // Fails with sql:DatabaseError: the table name is bound as a value.
     int|sql:Error rejected = db->queryRow(`SELECT COUNT(*) FROM ${tableName}`);
     if rejected is sql:DatabaseError {
-        // The identifier becomes part of the SQL text; `id` is still a parameter.
+        // `tableName` can only be one of the constants of `CountedTable`, so it is
+        // safe to put in the SQL text; `id` is still a parameter.
         sql:ParameterizedQuery q = ``;
         q.strings = [string `SELECT COUNT(*) FROM ${tableName} WHERE id > `, ""];
         q.insertions = [id];
@@ -566,6 +569,8 @@ function countAbove(sql:Client db, string tableName, int id) returns int|sql:Err
 ```
 
 The first `queryRow` call fails because the SQL text is `SELECT COUNT(*) FROM  ? `. The second builds the SQL text `SELECT COUNT(*) FROM students WHERE id >  ? ` for `tableName` `"students"` and binds `id` to its placeholder.
+
+> **Note:** Put only constants, or values checked against a fixed set of constants as `CountedTable` does here, into the SQL text. Text that comes from user input makes the statement open to SQL injection ([§18](#18-security-considerations)).
 
 ## 6. Parameter binding
 
@@ -1984,7 +1989,7 @@ A connector MAY change the following default behaviour.
 
 ## 18. Security considerations
 
-1. Parameters of a query template are always bound as values and never become part of the SQL text ([§5.3](#53-sql-text-construction)). SQL text built by assigning the `strings` field of a query template, or from a `string` value in any other way, is sent to the database as given: the library does not validate or escape it, so text derived from untrusted input can change the statement that is executed.
+1. Parameters of a query template are always bound as values and never become part of the SQL text ([§5.3](#53-sql-text-construction)). SQL text built by assigning the `strings` field of a query template, or from a `string` value in any other way, is sent to the database as given: the library does not validate or escape it, so text derived from untrusted input can change the statement that is executed (SQL injection). Only constants, or values checked against a fixed set of constants, are safe to put into the SQL text.
 2. A client that does not get a pool of its own can use a pool created by another client with an equal pool key ([§4.6](#46-pool-selection)). The user, the password and the data source class are part of the pool key, so a client never uses a pool opened with other credentials or another data source class (rule 6 of [§4.6](#46-pool-selection)).
 3. The user and password are passed to the JDBC driver, and, when the connector gives a data source class name, also as the data source properties `user` and `password` ([§4.7](#47-pool-creation)). Error messages include the SQL text with `?` in place of each parameter, never the parameter values ([§15.3](#153-mapping)). Metric tags never contain the URL, the user or the password ([§16.4](#164-tags)).
 4. The library does not configure transport encryption. Whether the connection to the database is encrypted is determined by the connector, the URL and the driver properties.
