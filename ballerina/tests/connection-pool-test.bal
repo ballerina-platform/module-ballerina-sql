@@ -581,6 +581,70 @@ function drainGlobalPool(string url) returns error? {
     validateConnectionTimeoutError(returnArray[10]);
 }
 
+string poolKeyDB = "jdbc:hsqldb:mem:poolKeyIdentity";
+
+@test:Config {
+    groups: ["pool-key"]
+}
+function testGlobalPoolNotSharedAcrossUsers() returns error? {
+    MockClient adminClient = check new (url = poolKeyDB, user = "SA", password = "");
+    _ = check adminClient->execute(`CREATE USER POOL_KEY_U1 PASSWORD 'u1pass'`);
+    MockClient userClient = check new (url = poolKeyDB, user = "POOL_KEY_U1", password = "u1pass");
+
+    string adminUser = check adminClient->queryRow(`VALUES CURRENT_USER`);
+    string otherUser = check userClient->queryRow(`VALUES CURRENT_USER`);
+    test:assertEquals(adminUser, "SA");
+    test:assertEquals(otherUser, "POOL_KEY_U1");
+
+    check userClient.close();
+    check adminClient.close();
+}
+
+@test:Config {
+    groups: ["pool-key"]
+}
+function testGlobalPoolNotSharedWithWrongPassword() returns error? {
+    MockClient adminClient = check new (url = poolKeyDB, user = "SA", password = "");
+    MockClient|Error wrongPasswordClient = new (url = poolKeyDB, user = "SA", password = "wrong");
+    test:assertTrue(wrongPasswordClient is Error, "Client with a wrong password was initialized");
+    check adminClient.close();
+}
+
+@test:Config {
+    groups: ["pool-key"]
+}
+function testLocalSharedPoolNotSharedWithWrongPassword() returns error? {
+    ConnectionPool pool = {maxOpenConnections: 2};
+    MockClient adminClient = check new (url = poolKeyDB, user = "SA", password = "", connectionPool = pool);
+    MockClient|Error wrongPasswordClient = new (url = poolKeyDB, user = "SA", password = "wrong",
+        connectionPool = pool);
+    test:assertTrue(wrongPasswordClient is Error, "Client with a wrong password was initialized");
+    check adminClient.close();
+}
+
+@test:Config {
+    groups: ["pool-key"]
+}
+function testLocalSharedPoolPerDatasourceClass() returns error? {
+    ConnectionPool pool = {maxOpenConnections: 1, connectionTimeout: 1};
+    MockClient driverClient1 = check new (url = poolKeyDB, user = "SA", password = "", connectionPool = pool);
+    MockClient driverClient2 = check new (url = poolKeyDB, user = "SA", password = "", connectionPool = pool);
+    MockClient datasourceClient = check new (url = poolKeyDB, user = "SA", password = "",
+        datasourceName = datasourceName, connectionPool = pool);
+
+    stream<record {}, Error?> held = driverClient1->query(`VALUES 1`);
+    record {}|error sharedResult = driverClient2->queryRow(`VALUES 1`);
+    record {}|error separateResult = datasourceClient->queryRow(`VALUES 1`);
+    check held.close();
+
+    test:assertTrue(sharedResult is DatabaseError, "Clients with equal pool keys did not share the pool");
+    test:assertTrue(separateResult is record {}, "Clients with different data source classes shared the pool");
+
+    check datasourceClient.close();
+    check driverClient2.close();
+    check driverClient1.close();
+}
+
 isolated function getReturnValue(stream<Result, error?> queryResult) returns int|error {
     record {|Result value;|}? data = check queryResult.next();
     check queryResult.close();

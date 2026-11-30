@@ -24,6 +24,10 @@ import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
 import io.ballerina.runtime.api.values.BValue;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 
@@ -32,13 +36,32 @@ import java.util.Objects;
  *
  * @since 1.2.0
  */
-public class PoolKey {
+public final class PoolKey {
     private final String jdbcUrl;
     private final BMap<BString, ?> options;
+    private final String user;
+    private final byte[] passwordDigest;
+    private final String datasourceName;
+    private final boolean xa;
 
-    public PoolKey(String jdbcUrl, BMap<BString, ?> options) {
+    /**
+     * Creates the key of a connection pool.
+     *
+     * @param jdbcUrl        the JDBC URL
+     * @param options        the driver options, or null
+     * @param user           the user, or null
+     * @param password       the password, or null; only its SHA-256 digest is kept
+     * @param datasourceName the data source class name, or null
+     * @param xa             whether the pool is an XA pool
+     */
+    public PoolKey(String jdbcUrl, BMap<BString, ?> options, String user, String password,
+                   String datasourceName, boolean xa) {
         this.jdbcUrl = jdbcUrl;
         this.options = options;
+        this.user = user;
+        this.passwordDigest = password == null ? null : sha256(password);
+        this.datasourceName = datasourceName;
+        this.xa = xa;
     }
 
     @Override
@@ -49,18 +72,34 @@ public class PoolKey {
         if (!(obj instanceof PoolKey)) {
             return false;
         }
-        boolean jdbcUrlEqual = ((PoolKey) obj).jdbcUrl.equals(this.jdbcUrl);
-        return jdbcUrlEqual && optionsEqual((PoolKey) obj);
+        PoolKey other = (PoolKey) obj;
+        return Objects.equals(jdbcUrl, other.jdbcUrl) && Objects.equals(user, other.user)
+                && Arrays.equals(passwordDigest, other.passwordDigest)
+                && Objects.equals(datasourceName, other.datasourceName) && xa == other.xa
+                && optionsEqual(other);
     }
 
     @Override
     public int hashCode() {
         int hashCode = 17;
-        hashCode = hashCode * 31 + jdbcUrl.hashCode();
+        hashCode = hashCode * 31 + Objects.hashCode(jdbcUrl);
         if (options != null) {
             hashCode = 31 * hashCode + calculateDbOptionsHashCode();
         }
+        hashCode = 31 * hashCode + Objects.hashCode(user);
+        hashCode = 31 * hashCode + Arrays.hashCode(passwordDigest);
+        hashCode = 31 * hashCode + Objects.hashCode(datasourceName);
+        hashCode = 31 * hashCode + Boolean.hashCode(xa);
         return hashCode;
+    }
+
+    private static byte[] sha256(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            // Every Java platform is required to support SHA-256.
+            throw new IllegalStateException(e);
+        }
     }
 
     private int calculateDbOptionsHashCode() {
