@@ -78,10 +78,10 @@ public class MethodAnalyzer implements AnalysisTask<SyntaxNodeAnalysisContext> {
             return;
         }
         Optional<Symbol> typeDescriptionArgument = ctx.semanticModel().symbol(node.arguments().get(0));
-        if (typeDescriptionArgument.isEmpty()) {
+        if (typeDescriptionArgument.isEmpty()
+                || !(typeDescriptionArgument.get() instanceof TypeSymbol argumentTypeSymbol)) {
             return;
         }
-        TypeSymbol argumentTypeSymbol = ((TypeSymbol) typeDescriptionArgument.get());
 
         DiagnosticInfo diagnosticsForInvalidTypes =
                 Utils.addDiagnosticsForInvalidTypes(objectName, argumentTypeSymbol);
