@@ -68,10 +68,11 @@ public class Utils {
                                                                TypeSymbol argumentTypeSymbol) {
         TypeDescKind requestedReturnType = argumentTypeSymbol.typeKind();
         String requestedReturnTypeArgValue = "";
-        if (requestedReturnType == TypeDescKind.TYPE_REFERENCE) {
-            TypeSymbol typeDescriptor = ((TypeReferenceTypeSymbol) argumentTypeSymbol).typeDescriptor();
-            requestedReturnType = typeDescriptor.typeKind();
-            requestedReturnTypeArgValue = argumentTypeSymbol.signature();
+        TypeSymbol typeSymbol = argumentTypeSymbol;
+        while (requestedReturnType == TypeDescKind.TYPE_REFERENCE) {
+            requestedReturnTypeArgValue = typeSymbol.signature();
+            typeSymbol = ((TypeReferenceTypeSymbol) typeSymbol).typeDescriptor();
+            requestedReturnType = typeSymbol.typeKind();
         }
 
         int sqlTypeValue;
