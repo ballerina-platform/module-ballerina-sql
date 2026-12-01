@@ -42,7 +42,18 @@ public final class PoolKey {
     private final String user;
     private final byte[] passwordDigest;
     private final String datasourceName;
-    private final boolean xa;
+
+    /**
+     * Creates the key of a connection pool without a client identity.
+     *
+     * @param jdbcUrl the JDBC URL
+     * @param options the driver options, or null
+     * @deprecated Use {@link #PoolKey(String, BMap, String, String, String)}, which also identifies the client.
+     */
+    @Deprecated
+    public PoolKey(String jdbcUrl, BMap<BString, ?> options) {
+        this(jdbcUrl, options, null, null, null);
+    }
 
     /**
      * Creates the key of a connection pool.
@@ -52,16 +63,14 @@ public final class PoolKey {
      * @param user           the user, or null
      * @param password       the password, or null; only its SHA-256 digest is kept
      * @param datasourceName the data source class name, or null
-     * @param xa             whether the pool is an XA pool
      */
     public PoolKey(String jdbcUrl, BMap<BString, ?> options, String user, String password,
-                   String datasourceName, boolean xa) {
+                   String datasourceName) {
         this.jdbcUrl = jdbcUrl;
         this.options = options;
         this.user = user;
         this.passwordDigest = password == null ? null : sha256(password);
         this.datasourceName = datasourceName;
-        this.xa = xa;
     }
 
     @Override
@@ -75,8 +84,7 @@ public final class PoolKey {
         PoolKey other = (PoolKey) obj;
         return Objects.equals(jdbcUrl, other.jdbcUrl) && Objects.equals(user, other.user)
                 && Arrays.equals(passwordDigest, other.passwordDigest)
-                && Objects.equals(datasourceName, other.datasourceName) && xa == other.xa
-                && optionsEqual(other);
+                && Objects.equals(datasourceName, other.datasourceName) && optionsEqual(other);
     }
 
     @Override
@@ -89,7 +97,6 @@ public final class PoolKey {
         hashCode = 31 * hashCode + Objects.hashCode(user);
         hashCode = 31 * hashCode + Arrays.hashCode(passwordDigest);
         hashCode = 31 * hashCode + Objects.hashCode(datasourceName);
-        hashCode = 31 * hashCode + Boolean.hashCode(xa);
         return hashCode;
     }
 

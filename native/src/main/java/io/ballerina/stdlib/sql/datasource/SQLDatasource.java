@@ -73,11 +73,16 @@ public class SQLDatasource {
     private SQLDatasource(SQLDatasourceParams sqlDatasourceParams) {
         Connection connection = null;
         try {
-            if (isXAPool(sqlDatasourceParams)) {
-                xaConn = true;
-                atomikosDataSourceBean = buildXAAwareDataSource(sqlDatasourceParams);
-                connection = getConnection();
-                return;
+            if (sqlDatasourceParams.datasourceName != null && !sqlDatasourceParams.datasourceName.isEmpty() &&
+                    TransactionResourceManager.getInstance().getTransactionManagerEnabled()) {
+                Class<?> dataSourceClass =
+                        ClassLoader.getSystemClassLoader().loadClass(sqlDatasourceParams.datasourceName);
+                if (XADataSource.class.isAssignableFrom(dataSourceClass)) {
+                    xaConn = true;
+                    atomikosDataSourceBean = buildXAAwareDataSource(sqlDatasourceParams);
+                    connection = getConnection();
+                    return;
+                }
             }
             hikariDataSource = buildNonXADataSource(sqlDatasourceParams);
             if (hikariDataSource.isWrapperFor(XADataSource.class)) {
@@ -100,24 +105,6 @@ public class SQLDatasource {
                 } catch (SQLException ignored) {
                 }
             }
-        }
-    }
-
-    private static boolean isXAPool(SQLDatasourceParams params) throws ClassNotFoundException {
-        if (params.datasourceName == null || params.datasourceName.isEmpty()
-                || !TransactionResourceManager.getInstance().getTransactionManagerEnabled()) {
-            return false;
-        }
-        Class<?> dataSourceClass = ClassLoader.getSystemClassLoader().loadClass(params.datasourceName);
-        return XADataSource.class.isAssignableFrom(dataSourceClass);
-    }
-
-    private static boolean isXAPoolKey(SQLDatasourceParams params) {
-        try {
-            return isXAPool(params);
-        } catch (ClassNotFoundException e) {
-            // Pool creation reports the missing class.
-            return false;
         }
     }
 
@@ -145,8 +132,7 @@ public class SQLDatasource {
     public static SQLDatasource retrieveDatasource(SQLDatasource.SQLDatasourceParams sqlDatasourceParams,
                                                    boolean executeGKFlag, boolean batchExecuteGKFlag) {
         PoolKey poolKey = new PoolKey(sqlDatasourceParams.url, sqlDatasourceParams.options,
-                sqlDatasourceParams.user, sqlDatasourceParams.password, sqlDatasourceParams.datasourceName,
-                isXAPoolKey(sqlDatasourceParams));
+                sqlDatasourceParams.user, sqlDatasourceParams.password, sqlDatasourceParams.datasourceName);
         Map<PoolKey, SQLDatasource> hikariDatasourceMap = (Map<PoolKey, SQLDatasource>) sqlDatasourceParams
                 .connectionPool.getNativeData(POOL_MAP_KEY);
         // map could be null only in a local pool creation scenario
