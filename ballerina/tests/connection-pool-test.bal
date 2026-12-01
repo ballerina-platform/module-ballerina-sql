@@ -15,6 +15,7 @@
 
 import ballerina/lang.runtime as runtime;
 import ballerina/lang.'string as strings;
+import ballerina/scan;
 import ballerina/test;
 
 string poolDB_1 = urlPrefix + "9002/Pool1";
@@ -584,6 +585,7 @@ function drainGlobalPool(string url) returns error? {
 @test:Config {
     groups: ["pool"]
 }
+@scan:Suppress {rules: [scan:HARD_CODED_SECRET], reason: "Password of a user created by this test in the test database"}
 function testGlobalPoolNotSharedAcrossUsers() returns error? {
     MockClient adminClient = check new (url = poolDB_1, user = user, password = password);
     _ = check adminClient->execute(`CREATE USER POOL_KEY_U1 PASSWORD 'u1pass'`);
@@ -601,6 +603,7 @@ function testGlobalPoolNotSharedAcrossUsers() returns error? {
 @test:Config {
     groups: ["pool"]
 }
+@scan:Suppress {rules: [scan:HARD_CODED_SECRET], reason: "Deliberately wrong password for the test database"}
 function testGlobalPoolNotSharedWithWrongPassword() returns error? {
     MockClient adminClient = check new (url = poolDB_1, user = user, password = password);
     MockClient|Error wrongPasswordClient = new (url = poolDB_1, user = user, password = "wrong");
@@ -611,6 +614,7 @@ function testGlobalPoolNotSharedWithWrongPassword() returns error? {
 @test:Config {
     groups: ["pool"]
 }
+@scan:Suppress {rules: [scan:HARD_CODED_SECRET], reason: "Deliberately wrong password for the test database"}
 function testLocalSharedPoolNotSharedWithWrongPassword() returns error? {
     ConnectionPool pool = {maxOpenConnections: 2};
     MockClient adminClient = check new (url = poolDB_1, user = user, password = password, connectionPool = pool);
