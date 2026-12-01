@@ -19,9 +19,7 @@
 package io.ballerina.stdlib.sql.nativeimpl;
 
 import io.ballerina.runtime.api.Environment;
-import io.ballerina.runtime.api.creators.TypeCreator;
 import io.ballerina.runtime.api.creators.ValueCreator;
-import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.StructureType;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BArray;
@@ -144,8 +142,7 @@ public class CallProcessor {
                         columnDefinitions = getColumnDefinitions(resultSet, streamConstraint);
                         resultSetCount++;
                     }
-                    BStream streamValue = ValueCreator.createStreamValue(TypeCreator.createStreamType(streamConstraint,
-                            PredefinedTypes.TYPE_NULL),
+                    BStream streamValue = ValueCreator.createStreamValue(Utils.createResultStreamType(streamConstraint),
                             resultParameterProcessor.createRecordIterator(resultSet, null, null, columnDefinitions,
                                     streamConstraint));
                     procedureCallResult.set(QUERY_RESULT_FIELD, streamValue);
