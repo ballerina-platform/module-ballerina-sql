@@ -93,6 +93,8 @@ public class SQLDatasource {
             }
             connection = getConnection();
         } catch (SQLException e) {
+            // A pool that started without a valid connection would otherwise keep running unowned.
+            closeConnectionPool();
             throw ErrorGenerator.getSQLDatabaseError(e,
                     "error while verifying the connection for " + Constants.CONNECTOR_NAME + ", ");
         } catch (ClassNotFoundException e) {

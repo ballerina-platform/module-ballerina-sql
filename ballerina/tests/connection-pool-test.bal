@@ -13,6 +13,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import ballerina/jballerina.java;
 import ballerina/lang.runtime as runtime;
 import ballerina/lang.'string as strings;
 import ballerina/scan;
@@ -646,6 +647,29 @@ function testLocalSharedPoolPerDatasourceClass() returns error? {
     check driverClient2.close();
     check driverClient1.close();
 }
+
+@test:Config {
+    groups: ["pool"]
+}
+@scan:Suppress {rules: [scan:HARD_CODED_SECRET], reason: "Deliberately wrong password for the test database"}
+function testPoolClosedWhenConnectionVerificationFails() returns error? {
+    string poolName = "VerificationFailurePool";
+    ConnectionPool pool = {poolName, maxOpenConnections: 1, connectionTimeout: 0.25, initializationFailTimeout: -1};
+    MockClient|Error wrongPasswordClient = new (url = poolDB_1, user = user, password = "wrong",
+        connectionPool = pool);
+    test:assertTrue(wrongPasswordClient is Error, "Client with a wrong password was initialized");
+
+    int attempts = 0;
+    while hasLivePoolThread(poolName) && attempts < 20 {
+        runtime:sleep(0.1);
+        attempts += 1;
+    }
+    test:assertFalse(hasLivePoolThread(poolName), "The pool of the failed client is still running");
+}
+
+isolated function hasLivePoolThread(string poolName) returns boolean = @java:Method {
+    'class: "io.ballerina.stdlib.sql.testutils.TestUtils"
+} external;
 
 isolated function getReturnValue(stream<Result, error?> queryResult) returns int|error {
     record {|Result value;|}? data = check queryResult.next();
