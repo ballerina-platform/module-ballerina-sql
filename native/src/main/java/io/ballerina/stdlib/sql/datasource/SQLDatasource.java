@@ -93,6 +93,8 @@ public class SQLDatasource {
             }
             connection = getConnection();
         } catch (SQLException e) {
+            // A pool that started without a valid connection would otherwise keep running unowned.
+            closeConnectionPool();
             throw ErrorGenerator.getSQLDatabaseError(e,
                     "error while verifying the connection for " + Constants.CONNECTOR_NAME + ", ");
         } catch (ClassNotFoundException e) {
@@ -131,7 +133,8 @@ public class SQLDatasource {
      */
     public static SQLDatasource retrieveDatasource(SQLDatasource.SQLDatasourceParams sqlDatasourceParams,
                                                    boolean executeGKFlag, boolean batchExecuteGKFlag) {
-        PoolKey poolKey = new PoolKey(sqlDatasourceParams.url, sqlDatasourceParams.options);
+        PoolKey poolKey = new PoolKey(sqlDatasourceParams.url, sqlDatasourceParams.options,
+                sqlDatasourceParams.user, sqlDatasourceParams.password, sqlDatasourceParams.datasourceName);
         Map<PoolKey, SQLDatasource> hikariDatasourceMap = (Map<PoolKey, SQLDatasource>) sqlDatasourceParams
                 .connectionPool.getNativeData(POOL_MAP_KEY);
         // map could be null only in a local pool creation scenario

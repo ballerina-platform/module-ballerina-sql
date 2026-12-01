@@ -48,6 +48,12 @@ public final class TestUtils {
                 SQLDatasource.createSQLDatasourceParams(sqlDatasourceParams, globalConnectionPool), true, true);
     }
 
+    public static boolean hasLivePoolThread(BString poolName) {
+        String prefix = poolName.getValue();
+        return Thread.getAllStackTraces().keySet().stream()
+                .anyMatch(thread -> thread.isAlive() && thread.getName().startsWith(prefix));
+    }
+
     public static Object close(BObject client) {
         return ClientProcessor.close(client);
     }
