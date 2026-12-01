@@ -103,6 +103,7 @@ public class CallProcessor {
                                                AbstractResultParameterProcessor resultParameterProcessor,
                                                boolean isWithinTrxBlock, TransactionLocalContext currentTrxContext,
                                                boolean trxManagerEnabled) {
+        clearOutParameterValues(paramSQLString);
         Object dbClient = client.getNativeData(DATABASE_CLIENT);
         if (dbClient != null) {
             SQLDatasource sqlDatasource = (SQLDatasource) dbClient;
@@ -175,6 +176,16 @@ public class CallProcessor {
             }
         } else {
             return ErrorGenerator.getSQLApplicationError("Client is not properly initialized!");
+        }
+    }
+
+    private static void clearOutParameterValues(BObject paramSQLString) {
+        BArray insertions = paramSQLString.getArrayValue(Constants.ParameterizedQueryFields.INSERTIONS);
+        for (int i = 0; i < insertions.size(); i++) {
+            if (insertions.get(i) instanceof BObject parameter
+                    && TypeUtils.getType(parameter).getName().endsWith("OutParameter")) {
+                OutParameterProcessor.clearValue(parameter);
+            }
         }
     }
 

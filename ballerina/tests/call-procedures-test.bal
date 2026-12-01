@@ -1733,3 +1733,93 @@ function testInOutParameterReturingErrorWhenResultIsClosed() returns error? {
     test:assertTrue((<Error>err).message().startsWith("Failed to read parameter value."));
     check dbClient.close();
 }
+
+const NO_PARAMETER_VALUE_MESSAGE = "No value is available for the parameter; it is set by a successful call.";
+
+type CursorRow record {
+    int id;
+};
+
+@test:Config {
+    groups: ["procedures"]
+}
+function testOutParameterGetBeforeCall() {
+    VarcharOutParameter outParam = new;
+    string|Error outValue = outParam.get();
+    assertNoParameterValueError(outValue);
+
+    InOutParameter inOutParam = new ("test");
+    string|Error inOutValue = inOutParam.get();
+    assertNoParameterValueError(inOutValue);
+
+    CursorOutParameter cursorParam = new;
+    stream<CursorRow, Error?> rows = cursorParam.get();
+    assertNoParameterValueError(rows.next());
+}
+
+@test:Config {
+    groups: ["procedures"],
+    dependsOn: [testCreateProcedures4]
+}
+function testOutParameterGetAfterFailedCall() returns error? {
+    VarcharOutParameter outParam = new;
+    InOutParameter inOutParam = new ("test");
+    ParameterizedCallQuery callQuery = `call ProcedureThatDoesNotExist(${outParam}, ${inOutParam})`;
+
+    MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
+    ProcedureCallResult|Error ret = dbClient->call(callQuery);
+    test:assertTrue(ret is DatabaseError, "Call to a missing procedure did not fail.");
+    string|Error outValue = outParam.get();
+    assertNoParameterValueError(outValue);
+    string|Error inOutValue = inOutParam.get();
+    assertNoParameterValueError(inOutValue);
+    check dbClient.close();
+}
+
+@test:Config {
+    groups: ["procedures"],
+    dependsOn: [testCallWithStringTypesInoutParams]
+}
+function testOutParameterGetAfterLaterFailedCall() returns error? {
+    IntegerValue paraID = new (1);
+    InOutParameter paraVarchar = new ("test varchar");
+    InOutParameter paraCharmax = new ("test char");
+    InOutParameter paraChar = new ("T");
+    InOutParameter paraCharactermax = new ("test c_max");
+    InOutParameter paraCharacter = new ("C");
+    InOutParameter paraNvarcharmax = new ("test_nchar");
+
+    MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
+    ProcedureCallResult ret = check dbClient->call(`call SelectStringDataWithInoutParams(${paraID},
+            ${paraVarchar}, ${paraCharmax}, ${paraChar}, ${paraCharactermax}, ${paraCharacter}, ${paraNvarcharmax})`);
+    test:assertEquals(paraVarchar.get(string), "test0");
+
+    ProcedureCallResult|Error failed = dbClient->call(`call ProcedureThatDoesNotExist(${paraVarchar})`);
+    test:assertTrue(failed is DatabaseError, "Call to a missing procedure did not fail.");
+    string|Error value = paraVarchar.get();
+    assertNoParameterValueError(value);
+    check ret.close();
+    check dbClient.close();
+}
+
+@test:Config {
+    groups: ["procedures"],
+    dependsOn: [testCreateProcedures1]
+}
+function testCursorOutParameterGetAfterFailedCall() returns error? {
+    CursorOutParameter cursorParam = new;
+    MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
+    ProcedureCallResult|Error ret = dbClient->call(`call ProcedureThatDoesNotExist(${cursorParam})`);
+    test:assertTrue(ret is Error, "Call to a missing procedure did not fail.");
+    stream<CursorRow, Error?> rows = cursorParam.get();
+    assertNoParameterValueError(rows.next());
+    check dbClient.close();
+}
+
+isolated function assertNoParameterValueError(any|error result) {
+    if result is ApplicationError {
+        test:assertEquals(result.message(), NO_PARAMETER_VALUE_MESSAGE);
+    } else {
+        test:assertFail("Expected ApplicationError, found " + (result is error ? result.message() : "a value"));
+    }
+}

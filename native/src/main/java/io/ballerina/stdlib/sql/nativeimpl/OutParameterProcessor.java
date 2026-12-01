@@ -49,6 +49,7 @@ import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 
+import static io.ballerina.stdlib.sql.Constants.CURSOR_READ_NATIVE_DATA;
 import static io.ballerina.stdlib.sql.Constants.PARAMETER_INDEX_META_DATA;
 import static io.ballerina.stdlib.sql.Constants.PROCEDURE_CALL_RESULT;
 import static io.ballerina.stdlib.sql.Constants.REF_CURSOR_VALUE_NATIVE_DATA;
@@ -64,7 +65,24 @@ import static io.ballerina.stdlib.sql.utils.Utils.getString;
  */
 public class OutParameterProcessor {
 
+    private static final String NO_VALUE_MESSAGE =
+            "No value is available for the parameter; it is set by a successful call.";
+    private static final String CURSOR_READ_MESSAGE =
+            "The cursor of the parameter has already been read; it can be read once for each call.";
+
     private OutParameterProcessor() {
+    }
+
+    static void clearValue(BObject parameter) {
+        parameter.addNativeData(PARAMETER_INDEX_META_DATA, null);
+        parameter.addNativeData(STATEMENT_NATIVE_DATA_FIELD, null);
+        parameter.addNativeData(PROCEDURE_CALL_RESULT, null);
+        parameter.addNativeData(CURSOR_READ_NATIVE_DATA, null);
+    }
+
+    private static boolean hasValue(BObject parameter) {
+        return parameter.getNativeData(PARAMETER_INDEX_META_DATA) != null
+                && parameter.getNativeData(STATEMENT_NATIVE_DATA_FIELD) != null;
     }
 
     public static Object getOutParameterValue(BObject result, BTypedesc typeDesc) {
@@ -134,6 +152,12 @@ public class OutParameterProcessor {
 
     public static BStream get(BObject result, Object recordType,
                               AbstractResultParameterProcessor resultParameterProcessor) {
+        if (!hasValue(result)) {
+            return getErrorStream(recordType, ErrorGenerator.getSQLApplicationError(NO_VALUE_MESSAGE));
+        }
+        if (Boolean.TRUE.equals(result.getNativeData(CURSOR_READ_NATIVE_DATA))) {
+            return getErrorStream(recordType, ErrorGenerator.getSQLApplicationError(CURSOR_READ_MESSAGE));
+        }
         Object value;
         try {
             value = populateOutParameter(result);
@@ -141,6 +165,7 @@ public class OutParameterProcessor {
             return getErrorStream(recordType,
                     ErrorGenerator.getSQLError(e, "Failed to read parameter value."));
         }
+        result.addNativeData(CURSOR_READ_NATIVE_DATA, true);
         RecordType streamConstraint = (RecordType) TypeUtils.getReferredType(
                 ((BTypedesc) recordType).getDescribingType());
         return resultParameterProcessor.convertCursorValue((ResultSet) value, streamConstraint);
@@ -148,6 +173,9 @@ public class OutParameterProcessor {
 
     public static Object get(BObject result, BTypedesc typeDesc,
                               AbstractResultParameterProcessor resultParameterProcessor, String parameterType) {
+        if (!hasValue(result)) {
+            return ErrorGenerator.getSQLApplicationError(NO_VALUE_MESSAGE);
+        }
         int sqlType = (int) result.getNativeData(Constants.ParameterObject.SQL_TYPE_NATIVE_DATA);
         Object value;
         try {
