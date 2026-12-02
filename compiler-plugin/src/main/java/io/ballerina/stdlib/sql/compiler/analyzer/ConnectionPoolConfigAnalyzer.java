@@ -92,17 +92,12 @@ public class ConnectionPoolConfigAnalyzer implements AnalysisTask<SyntaxNodeAnal
             SeparatedNodeList<MappingFieldNode> fields =
                     ((MappingConstructorExpressionNode) initializer).fields();
             for (MappingFieldNode field : fields) {
-                if (!(field instanceof SpecificFieldNode)) {
-                    continue;
+                if (field instanceof SpecificFieldNode specificFieldNode
+                        && specificFieldNode.valueExpr().isPresent()) {
+                    String name = specificFieldNode.fieldName().toString()
+                            .trim().replaceAll(UNNECESSARY_CHARS_REGEX, "");
+                    validateConnectionPool(ctx, name, specificFieldNode.valueExpr().get());
                 }
-                SpecificFieldNode specificFieldNode = (SpecificFieldNode) field;
-                Optional<ExpressionNode> valueExpr = specificFieldNode.valueExpr();
-                if (valueExpr.isEmpty()) {
-                    continue;
-                }
-                String name = specificFieldNode.fieldName().toString()
-                        .trim().replaceAll(UNNECESSARY_CHARS_REGEX, "");
-                validateConnectionPool(ctx, name, valueExpr.get());
             }
         }
     }

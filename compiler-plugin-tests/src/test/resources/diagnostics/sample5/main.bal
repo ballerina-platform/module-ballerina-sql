@@ -39,3 +39,6 @@ public function main() {
     sql:ConnectionPool local = {maxOpenConnections: 0x0, minIdleConnections: 0, maxConnectionLifeTime: 0};
     sql:ConnectionPool localValid = {maxOpenConnections: 1, minIdleConnections: 0x0, maxConnectionLifeTime: 30};
 }
+
+sql:ConnectionPool lifeTimeRounded = {maxConnectionLifeTime: 29.999999999999999999999999999999999d};
+sql:ConnectionPool lifeTimeUnderflow = {maxConnectionLifeTime: -1e-6144d};

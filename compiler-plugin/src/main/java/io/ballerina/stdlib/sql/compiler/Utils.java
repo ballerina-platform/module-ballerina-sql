@@ -33,6 +33,7 @@ import io.ballerina.tools.diagnostics.DiagnosticSeverity;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
 import java.sql.Types;
 import java.util.Locale;
 import java.util.Optional;
@@ -60,6 +61,9 @@ import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_231;
  * Utils method for Compiler plugin.
  */
 public class Utils {
+
+    private static final BigDecimal MIN_DECIMAL_MAGNITUDE =
+            new BigDecimal("1.000000000000000000000000000000000e-6143");
 
     private Utils() {
     }
@@ -100,9 +104,11 @@ public class Utils {
                 return new BigDecimal(new BigInteger(literal.substring(2), 16));
             case HEX_FLOATING_POINT_LITERAL_TOKEN:
                 // Java requires the binary exponent that Ballerina makes optional.
-                return new BigDecimal(Double.parseDouble(literal.contains("p") ? literal : literal + "p0"));
+                return BigDecimal.valueOf(Double.parseDouble(literal.contains("p") ? literal : literal + "p0"));
             default:
-                return new BigDecimal(literal.replaceAll("[df]$", ""));
+                // A decimal holds 34 significant digits and no non-zero magnitude below the smallest one.
+                BigDecimal value = new BigDecimal(literal.replaceAll("[df]$", ""), MathContext.DECIMAL128);
+                return value.abs().compareTo(MIN_DECIMAL_MAGNITUDE) < 0 ? BigDecimal.ZERO : value;
         }
     }
 
