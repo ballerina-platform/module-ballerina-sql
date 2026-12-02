@@ -16,7 +16,7 @@
 
 import ballerina/test;
 
-string streamCompletionDb = "jdbc:hsqldb:mem:StreamCompletionType";
+string streamCompletionDb = urlPrefix + "9014/StreamCompletion";
 
 type CompletionBook record {|
     int id;
@@ -26,10 +26,10 @@ type CompletionBook record {|
 @test:BeforeGroups {
     value: ["stream-completion-type"]
 }
-function initStreamCompletionDb() returns error? {
-    MockClient dbClient = check new (url = streamCompletionDb, user = "SA", password = "");
-    _ = check dbClient->execute(`CREATE TABLE CompletionBooks (id INT PRIMARY KEY, title VARCHAR(20))`);
-    _ = check dbClient->execute(`INSERT INTO CompletionBooks VALUES (1, 'a')`);
+function initStreamCompletionContainer() returns error? {
+    check initializeDockerContainer("sql-stream-completion", "StreamCompletion", "9014", "streamcompletion",
+            "stream-completion-test-data.sql");
+    MockClient dbClient = check getMockClient(streamCompletionDb);
     _ = check dbClient->execute(`CREATE PROCEDURE CompletionBooksProc() READS SQL DATA DYNAMIC RESULT SETS 1
         BEGIN ATOMIC
             DECLARE r1 CURSOR WITH RETURN FOR SELECT id, title FROM CompletionBooks;
@@ -40,11 +40,18 @@ function initStreamCompletionDb() returns error? {
     check dbClient.close();
 }
 
+@test:AfterGroups {
+    value: ["stream-completion-type"]
+}
+function cleanStreamCompletionContainer() returns error? {
+    check cleanDockerContainer("sql-stream-completion");
+}
+
 @test:Config {
     groups: ["stream-completion-type"]
 }
 function testQueryStreamCompletionType() returns error? {
-    MockClient dbClient = check new (url = streamCompletionDb, user = "SA", password = "");
+    MockClient dbClient = check getMockClient(streamCompletionDb);
     stream<CompletionBook, Error?> result = dbClient->query(`SELECT id, title FROM CompletionBooks`);
     test:assertFalse(result is stream<CompletionBook>);
     test:assertTrue(result is stream<CompletionBook, Error?>);
@@ -57,7 +64,7 @@ function testQueryStreamCompletionType() returns error? {
     groups: ["stream-completion-type"]
 }
 function testErrorStreamCompletionType() returns error? {
-    MockClient dbClient = check new (url = streamCompletionDb, user = "SA", password = "");
+    MockClient dbClient = check getMockClient(streamCompletionDb);
     stream<CompletionBook, Error?> result = dbClient->query(`SELECT id, title AS name FROM CompletionBooks`);
     test:assertFalse(result is stream<CompletionBook>);
     CompletionBook[]|string|error books = trap readAsStream(result);
@@ -71,7 +78,7 @@ function testErrorStreamCompletionType() returns error? {
     groups: ["stream-completion-type"]
 }
 function testClosedClientStreamCompletionType() returns error? {
-    MockClient dbClient = check new (url = streamCompletionDb, user = "SA", password = "");
+    MockClient dbClient = check getMockClient(streamCompletionDb);
     check dbClient.close();
     stream<CompletionBook, Error?> result = dbClient->query(`SELECT id, title FROM CompletionBooks`);
     test:assertFalse(result is stream<CompletionBook>);
@@ -83,7 +90,7 @@ function testClosedClientStreamCompletionType() returns error? {
     groups: ["stream-completion-type"]
 }
 function testCallResultStreamCompletionType() returns error? {
-    MockClient dbClient = check new (url = streamCompletionDb, user = "SA", password = "");
+    MockClient dbClient = check getMockClient(streamCompletionDb);
     ProcedureCallResult result = check dbClient->call(`{call CompletionBooksFunc()}`, [CompletionBook]);
     stream<record {}, Error?>? queryResult = result.queryResult;
     test:assertTrue(queryResult is stream<record {}, Error?>);
@@ -96,7 +103,7 @@ function testCallResultStreamCompletionType() returns error? {
     groups: ["stream-completion-type"]
 }
 function testNextCallResultStreamCompletionType() returns error? {
-    MockClient dbClient = check new (url = streamCompletionDb, user = "SA", password = "");
+    MockClient dbClient = check getMockClient(streamCompletionDb);
     ProcedureCallResult result = check dbClient->call(`{call CompletionBooksProc()}`, [CompletionBook]);
     test:assertTrue(check result.getNextQueryResult());
     stream<record {}, Error?>? queryResult = result.queryResult;
