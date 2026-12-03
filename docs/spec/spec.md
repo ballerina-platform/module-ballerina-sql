@@ -241,7 +241,7 @@ A client that reuses an active pool (step 1) does not open or verify a connectio
 3. Calling `close` on a client that is already closed has no effect and returns `()`.
 4. Calling `close` on a client whose initialization did not complete returns `()`.
 5. When `close` puts a client in the closed state, the client is removed from the users of its pool. When a pool has no users left, the pool is shut down and all its connections are closed. A later client whose pool selection ([§4.6](#46-pool-selection)) leads to a pool that has been shut down gets a new pool.
-6. When `close` puts a client in the closed state, it closes every open stream that the client's `query` method returned, as the stream's `close` method does ([§8.3](#83-stream-lifecycle)); a later `next` on such a stream returns a `sql:ApplicationError`. An `sql:ProcedureCallResult` obtained before `close` is not closed by `close`; whether its results can still be read after the pool is shut down is _unspecified_.
+6. When `close` puts a client in the closed state, it closes every open stream that the client's `query` method returned, as the stream's `close` method does ([§8.3](#83-stream-lifecycle)); a later `next` on such a stream returns a `sql:ApplicationError`. When closing such a stream fails, whether the client's `close` reports the failure, and whether the stream can still be closed, are _unspecified_. An `sql:ProcedureCallResult` obtained before `close` is not closed by `close`; whether its results can still be read after the pool is shut down is _unspecified_.
 7. The effect of closing a client that has a connection enlisted in a transaction ([§13](#13-transactions)) on that transaction is _unspecified_.
 
 When the program exits, every pool that is still active is shut down.
@@ -403,7 +403,7 @@ When a new pool is needed, the library performs the following steps. A failure i
 4. After conversion, a non-zero `connectionTimeout` less than 250 milliseconds fails pool creation, and so does a `validationTimeout` less than 250 milliseconds, including `0`.
 5. If the driver of the URL cannot be found, or the data source class cannot be loaded, cannot be instantiated or is not a `javax.sql.DataSource`, pool creation fails.
 6. The pool then adjusts the configuration: `minIdleConnections` greater than `maxOpenConnections` is set to `maxOpenConnections`; `keepAliveTime` and `leakDetectionThreshold` are disabled in the cases stated in [§4.2](#42-configuration); when `minIdleConnections` is less than `maxOpenConnections`, an `idleTimeout` that is not at least one second less than a non-zero `maxConnectionLifeTime` is set to `0`, and otherwise a non-zero `idleTimeout` less than 10 seconds is set to 600 seconds.
-7. The URL, user and password are given to the driver. When the connector gives a data source class name, the URL is also set as the data source property `url` unless the options map has a `url` entry, and the user and password are set as the data source properties `user` and `password`. Each entry of the options map is set as a driver (data source) property. If the driver or the data source class rejects a property or its value, pool creation fails.
+7. The URL, user and password are given to the driver. When the connector gives a data source class name, the URL is also set as the data source property `url` unless the options map has a `url` entry, and the user and password are set as the data source properties `user` and `password`. Each entry of the options map is then set as a driver (data source) property, so an entry named `user` or `password` replaces the user or password given to the initializer. If the driver or the data source class rejects a property or its value, pool creation fails.
 8. The pool tries to open its first connection according to `initializationFailTimeout` converted to milliseconds, `t`:
     1. If `t` is greater than `0`, the pool tries to open a connection, retrying once per second until `t` has elapsed. If no connection is opened, pool creation fails.
     2. If `t` is `0`, the pool tries once, and a failure does not fail pool creation.
@@ -1059,7 +1059,7 @@ The stream returned in step 6 of [§8.2](#82-behaviour) is backed by a `sql:Resu
 4. While closed, `close` does nothing and returns `()`. Calling `close` more than once, or after the stream ended or failed, is therefore not an error.
 5. The stream can be iterated only once. Iterating it with a `foreach` statement or a query expression calls `next` until it returns `()` or an error, so iterating to the end, or to the first error, releases the resources without a call to `close`.
 6. A stream that is neither iterated to the end nor closed keeps its connection out of the pool until it is closed. While it does, other operations that need a connection from the same pool compete for the remaining connections.
-7. When its client is closed, an open stream is closed as by `close` (rule 6 of [§3.3.2](#332-closed-state)), and a later `next` returns a `sql:ApplicationError`.
+7. When its client is closed, an open stream is closed as by `close` (rule 6 of [§3.3.2](#332-closed-state)), and a later `next` returns a `sql:ApplicationError`. If that close fails, the outcome is _unspecified_ (rule 6 of [§3.3.2](#332-closed-state)).
 
 ### 8.4. Error streams
 
@@ -1109,7 +1109,7 @@ function firstStudent(sql:Client db) returns Student?|sql:Error {
 }
 ```
 
-The stream holds a connection until `close` is called. After `close`, a further `students.next()` call returns a `sql:ApplicationError`, and a further `students.close()` call returns `()`.
+The stream holds a connection until `close` is called or `next` returns `()`. When the query returns rows, a further `students.next()` call after `close` returns a `sql:ApplicationError`; when it returns none, the first `next` already ended the stream, so a further `next` returns `()` ([§8.3](#83-stream-lifecycle)). A further `students.close()` call returns `()` in both cases.
 
 ## 9. Query row
 
@@ -1594,7 +1594,7 @@ Error messages are not part of the contract, except that a `call` failure report
 
 - In a transaction, the call uses the transaction's connection, and `close` leaves it open ([§13](#13-transactions)). A `sql:ProcedureCallResult` created outside a transaction releases its connection when it is closed, also in a transaction (rule 5 of [§13.2](#132-behaviour)).
 - A `sql:ProcedureCallResult` that is not closed holds a pool connection ([§4](#4-connection-pool)).
-- Closing the client ([§3](#3-client)) closes the pool. Afterwards, `close` on an open `sql:ProcedureCallResult` returns `()`, and reading parameters or results of the call returns errors.
+- Closing the client ([§3](#3-client)) removes it from the users of its pool, and the pool shuts down when no users remain (rule 5 of [§3.3.2](#332-closed-state)). An open `sql:ProcedureCallResult` is not closed by it; whether its parameters and results can still be read after the pool shuts down is _unspecified_ (rule 6 of [§3.3.2](#332-closed-state)).
 - IN parameters and INOUT IN values are bound as specified in [§6](#6-parameter-binding), or as the connector overrides it ([§17.4](#174-override-points)), as for `execute`; OUT parameter registration and value conversion are connector override points ([§17](#17-connector-contract)).
 - `queryResult` streams follow the stream rules of [§8](#8-query), except that reaching their end or closing them does not release the connection.
 
@@ -1607,8 +1607,13 @@ function countOrders(sql:Client db) returns error? {
     sql:IntegerOutParameter total = new;
     sql:InOutParameter counter = new (41);
     sql:ProcedureCallResult result = check db->call(`CALL count_orders(${"US"}, ${total}, ${counter})`);
-    int t = check total.get(int);
-    string c = check counter.get(string);
+    do {
+        int t = check total.get(int);
+        string c = check counter.get(string);
+    } on fail error e {
+        check result.close();
+        return e;
+    }
     check result.close();
 }
 ```
@@ -1625,16 +1630,21 @@ type Order record {| int id; decimal amount; |};
 
 function customerOrders(sql:Client db) returns error? {
     sql:ProcedureCallResult result = check db->call(`CALL customer_orders(${1})`, [Customer, Order]);
-    boolean isQueryResult = result.queryResult !is ();
-    while isQueryResult || result.executionResult?.affectedRowCount != -1 {
-        stream<record {}, sql:Error?>? rows = result.queryResult;
-        if isQueryResult && rows is stream<record {}, sql:Error?> {
-            check from record {} row in rows
-                do {
-                    // The first result set has Customer rows, the second has Order rows.
-                };
+    do {
+        boolean isQueryResult = result.queryResult !is ();
+        while isQueryResult || result.executionResult?.affectedRowCount != -1 {
+            stream<record {}, sql:Error?>? rows = result.queryResult;
+            if isQueryResult && rows is stream<record {}, sql:Error?> {
+                check from record {} row in rows
+                    do {
+                        // The first result set has Customer rows, the second has Order rows.
+                    };
+            }
+            isQueryResult = check result.getNextQueryResult();
         }
-        isQueryResult = check result.getNextQueryResult();
+    } on fail error e {
+        check result.close();
+        return e;
     }
     check result.close();
 }
@@ -1648,7 +1658,12 @@ The first result set is mapped to `Customer` and the second to `Order`, whether 
 function greet(sql:Client db) returns error? {
     sql:VarcharOutParameter greeting = new;
     sql:ProcedureCallResult result = check db->call(`{${greeting} = call make_greeting(${"Ann"})}`);
-    string g = check greeting.get(string);
+    do {
+        string g = check greeting.get(string);
+    } on fail error e {
+        check result.close();
+        return e;
+    }
     check result.close();
 }
 ```
@@ -1664,7 +1679,12 @@ function openItems(sql:Client db) returns error? {
     sql:CursorOutParameter items = new;
     sql:ProcedureCallResult result = check db->call(`{${items} = call open_items()}`);
     stream<Item, sql:Error?> rows = items.get();
-    Item[] list = check from Item i in rows select i;
+    do {
+        Item[] list = check from Item i in rows select i;
+    } on fail error e {
+        check result.close();
+        return e;
+    }
     check result.close();
 }
 ```
@@ -1855,7 +1875,7 @@ All types are distinct error types.
 5. Any other unexpected failure produces an `sql:ApplicationError`, in every operation.
 6. The `get` method of an OUT or INOUT parameter reports a failure to read the parameter value from the statement as an `sql:DatabaseError` when the driver reports a database error, and as an `sql:ApplicationError` otherwise.
 7. Errors are returned to the caller. Errors have no cause; the vendor error code and the SQLSTATE of a database error are in its detail record ([§15.2](#152-error-types)).
-8. A message that includes the SQL text includes it with each parameter replaced by `?`; parameter values are not included. Java class name prefixes (`a.b.C: `) are removed from messages. The rest of the message text is _unspecified_.
+8. A message that includes the SQL text includes it with each parameter replaced by `?`; the library adds no parameter values. A message can include the driver's message text unchanged, and that text can contain parameter values, for example the duplicate value of a unique-key violation ([§18](#18-security-considerations)). Java class name prefixes (`a.b.C: `) are removed from messages. The rest of the message text is _unspecified_.
 
 ### 15.4. Example: Database error detail
 
@@ -1915,7 +1935,7 @@ The summaries have the percentiles 0.5, 0.75, 0.95 and 0.99 over a 10-minute win
 
 1. Every metric of a pool has the tag `pool_name`.
 2. When `poolName` is given, the tag value is `poolName` with leading and trailing whitespace removed, each character other than an ASCII letter, a digit, `.`, `_` or `-` replaced by `-`, each run of `-` replaced by a single `-`, and a leading or trailing `-` removed. When `poolName` is `()`, or the result of this transformation is empty, the tag value is the name the pool generates.
-3. A connector can add the tags `db_host`, `db_port` and `db_name` ([§17](#17-connector-contract)). The library adds no other tag; in particular, no tag contains the URL, the user or the password.
+3. A connector can add the tags `db_host`, `db_port` and `db_name` ([§17](#17-connector-contract)). The library adds no other tag; in particular, no tag is derived from the URL, the user or the password. The `pool_name` tag carries the value of `poolName`, so `poolName` must not contain secrets.
 4. The `pool_name` values of active pools are distinct. When the value of a new pool equals that of an active pool, a sequence number is appended to it, for example `orders-2`; the exact form is _implementation-defined_. Each pool therefore reports its own metrics, and shutting down a pool removes only its own metrics.
 
 ### 16.5. Example: Enabling metrics
@@ -1991,7 +2011,7 @@ A connector MAY change the following default behaviour.
 
 1. Parameters of a query template are always bound as values and never become part of the SQL text ([§5.3](#53-sql-text-construction)). SQL text built by assigning the `strings` field of a query template, or from a `string` value in any other way, is sent to the database as given: the library does not validate or escape it, so text derived from untrusted input can change the statement that is executed (SQL injection). Only constants, or values checked against a fixed set of constants, are safe to put into the SQL text.
 2. A client that does not get a pool of its own can use a pool created by another client with an equal pool key ([§4.6](#46-pool-selection)). The user, the password and the data source class are part of the pool key, so a client never uses a pool opened with other credentials or another data source class (rule 6 of [§4.6](#46-pool-selection)).
-3. The user and password are passed to the JDBC driver, and, when the connector gives a data source class name, also as the data source properties `user` and `password` ([§4.7](#47-pool-creation)). Error messages include the SQL text with `?` in place of each parameter, never the parameter values ([§15.3](#153-mapping)). Metric tags never contain the URL, the user or the password ([§16.4](#164-tags)).
+3. The user and password are passed to the JDBC driver, and, when the connector gives a data source class name, also as the data source properties `user` and `password` ([§4.7](#47-pool-creation)). Error messages include the SQL text with `?` in place of each parameter, and the library adds no parameter values to them; the driver's message text is included unchanged and can contain parameter values, so an application that logs or displays errors can expose them ([§15.3](#153-mapping)). The library adds no metric tag derived from the URL, the user or the password; the value of `poolName` becomes a tag, so it must not contain secrets ([§16.4](#164-tags)).
 4. The library does not configure transport encryption. Whether the connection to the database is encrypted is determined by the connector, the URL and the driver properties.
 5. A stream ([§8.3](#83-stream-lifecycle)) or a `sql:ProcedureCallResult` ([§12.4.3](#1243-closing)) that is neither consumed nor closed keeps a connection out of its pool. When all connections of a pool are held, every other operation on the pool waits up to `connectionTimeout` and then fails ([§3.4](#34-concurrency)).
 6. The library does not limit the number of rows or the size of values it reads. A row is read only when a stream's `next` is called, but a value is read into memory in full, and binary and character channels in typed array values are read into memory in full before binding ([§6.7](#67-typed-array-values)).
@@ -2000,7 +2020,7 @@ A connector MAY change the following default behaviour.
 
 ## 19. Planned changes
 
-This section is informative. It lists behaviour changes planned for the next major version; the rest of this specification describes the current release.
+This section is informative. It lists behaviour changes planned for the next major version; the rest of this specification describes the behaviour of the current major version. Where a release behaves differently, the difference is a bug in that release, tracked in [ballerina-library#9985](https://github.com/ballerina-platform/ballerina-library/issues/9985).
 
 | Change | Affected rule | Current behaviour | Planned behaviour | How to keep the current behaviour |
 |---|---|---|---|---|
