@@ -167,8 +167,8 @@ public class CompilerPluginTest {
 
         SQLDiagnosticsCodes[] expectedCodes = {SQLDiagnosticsCodes.SQL_101, SQLDiagnosticsCodes.SQL_102,
                 SQLDiagnosticsCodes.SQL_102, SQLDiagnosticsCodes.SQL_103, SQLDiagnosticsCodes.SQL_103,
-                SQLDiagnosticsCodes.SQL_101, SQLDiagnosticsCodes.SQL_101};
-        int[] expectedLines = {22, 24, 26, 31, 33, 34, 39};
+                SQLDiagnosticsCodes.SQL_101, SQLDiagnosticsCodes.SQL_101, SQLDiagnosticsCodes.SQL_101};
+        int[] expectedLines = {22, 24, 26, 31, 33, 34, 39, 45};
         Assert.assertEquals(errorDiagnosticsList.size(), expectedCodes.length, errorDiagnosticsList.toString());
         for (int i = 0; i < expectedCodes.length; i++) {
             Diagnostic diagnostic = errorDiagnosticsList.get(i);

@@ -42,3 +42,4 @@ public function main() {
 
 sql:ConnectionPool lifeTimeRounded = {maxConnectionLifeTime: 29.999999999999999999999999999999999d};
 sql:ConnectionPool lifeTimeUnderflow = {maxConnectionLifeTime: -1e-6144d};
+sql:ConnectionPool unaryPlus = {maxOpenConnections: +0};

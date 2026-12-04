@@ -69,7 +69,7 @@ public class Utils {
     }
 
     /**
-     * Returns the value of a numeric literal, optionally preceded by a unary minus.
+     * Returns the value of a numeric literal, optionally preceded by a unary plus or minus.
      *
      * @param valueNode the expression to evaluate
      * @return the value of the literal, or empty when the expression is not a numeric literal
@@ -79,10 +79,11 @@ public class Utils {
         ExpressionNode literalNode = valueNode;
         if (valueNode instanceof UnaryExpressionNode) {
             UnaryExpressionNode unaryExpressionNode = (UnaryExpressionNode) valueNode;
-            if (unaryExpressionNode.unaryOperator().kind() != SyntaxKind.MINUS_TOKEN) {
+            SyntaxKind operator = unaryExpressionNode.unaryOperator().kind();
+            if (operator != SyntaxKind.MINUS_TOKEN && operator != SyntaxKind.PLUS_TOKEN) {
                 return Optional.empty();
             }
-            negative = true;
+            negative = operator == SyntaxKind.MINUS_TOKEN;
             literalNode = unaryExpressionNode.expression();
         }
         if (!(literalNode instanceof BasicLiteralNode) || literalNode.kind() != SyntaxKind.NUMERIC_LITERAL) {
