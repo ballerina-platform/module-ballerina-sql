@@ -33,6 +33,7 @@ import org.testng.annotations.Test;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -152,5 +153,38 @@ public class CompilerPluginTest {
         long availableErrors = errorDiagnosticsList.size();
 
         Assert.assertEquals(availableErrors, 0);
+    }
+
+    @Test
+    public void testConnectionPoolLiteralValues() {
+        Package currentPackage = loadPackage("sample5");
+        PackageCompilation compilation = currentPackage.getCompilation();
+        DiagnosticResult diagnosticResult = compilation.diagnosticResult();
+        List<Diagnostic> errorDiagnosticsList = diagnosticResult.diagnostics().stream()
+                .filter(r -> r.diagnosticInfo().severity().equals(DiagnosticSeverity.ERROR))
+                .sorted(Comparator.comparingInt(r -> r.location().lineRange().startLine().line()))
+                .collect(Collectors.toList());
+
+        SQLDiagnosticsCodes[] expectedCodes = {SQLDiagnosticsCodes.SQL_101, SQLDiagnosticsCodes.SQL_102,
+                SQLDiagnosticsCodes.SQL_102, SQLDiagnosticsCodes.SQL_103, SQLDiagnosticsCodes.SQL_103,
+                SQLDiagnosticsCodes.SQL_101, SQLDiagnosticsCodes.SQL_101, SQLDiagnosticsCodes.SQL_101};
+        int[] expectedLines = {22, 24, 26, 31, 33, 34, 39, 45};
+        Assert.assertEquals(errorDiagnosticsList.size(), expectedCodes.length, errorDiagnosticsList.toString());
+        for (int i = 0; i < expectedCodes.length; i++) {
+            Diagnostic diagnostic = errorDiagnosticsList.get(i);
+            Assert.assertEquals(diagnostic.diagnosticInfo().code(), expectedCodes[i].getCode());
+            Assert.assertEquals(diagnostic.diagnosticInfo().messageFormat(), expectedCodes[i].getMessage());
+            Assert.assertEquals(diagnostic.location().lineRange().startLine().line() + 1, expectedLines[i]);
+        }
+    }
+
+    @Test
+    public void testConnectionPoolMessages() {
+        Assert.assertEquals(SQLDiagnosticsCodes.SQL_101.getMessage(),
+                "invalid value: expected value is greater than or equal to one");
+        Assert.assertEquals(SQLDiagnosticsCodes.SQL_102.getMessage(),
+                "invalid value: expected value is greater than or equal to zero");
+        Assert.assertEquals(SQLDiagnosticsCodes.SQL_103.getMessage(),
+                "invalid value: expected value is either 0 or greater than or equal to 30");
     }
 }
