@@ -488,4 +488,17 @@ public abstract class AbstractResultParameterProcessor {
     }
 
     public abstract BObject getBalStreamResultIterator();
+
+    /**
+     * Returns whether a value of a result column can be converted to a target type. It is checked for each column
+     * before the first row is read. A connector overrides it to accept the target types its conversion adds.
+     *
+     * @param sqlType the JDBC type of the column
+     * @param sqlTypeName the database type name of the column, or `null` when it is not known
+     * @param type the target type, with type references resolved; not a union type
+     * @return true if the target type is accepted
+     */
+    public boolean isSupportedTargetType(int sqlType, String sqlTypeName, Type type) {
+        return Utils.isValidPrimitiveConstraint(sqlType, type);
+    }
 }

@@ -72,6 +72,12 @@ public final class TestUtils {
                 resultParametersProcessor);
     }
 
+    public static Object nativeQueryRowWithExtendedConversion(Environment env, BObject client,
+                                                              BObject paramSQLString, BTypedesc recordType) {
+        return QueryProcessor.nativeQueryRow(env, client, paramSQLString, recordType,
+                DefaultStatementParameterProcessor.getInstance(), ExtendedResultParameterProcessor.getProcessor());
+    }
+
     public static Object nativeQueryRow(Environment env, BObject client, BObject paramSQLString, BTypedesc recordType) {
         DefaultStatementParameterProcessor statementParametersProcessor = DefaultStatementParameterProcessor
                 .getInstance();

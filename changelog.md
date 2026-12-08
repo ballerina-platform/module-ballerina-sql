@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - [Fix the error when a SQL `NULL` JSON value is retrieved into a `json` or `json?` field](https://github.com/ballerina-platform/ballerina-library/issues/9254)
 
+### Fixed
+- [Fix result conversion of zoned and XML values, identify library types by module, and let connectors add result target types](https://github.com/ballerina-platform/ballerina-library/issues/10062)
+
 ## [1.19.0] - 2026-03-31
 
 ### Added

@@ -113,7 +113,8 @@ public class QueryProcessor {
                 resultSet = statement.executeQuery();
                 RecordType streamConstraint = (RecordType) TypeUtils.getReferredType(
                         ((BTypedesc) recordType).getDescribingType());
-                List<ColumnDefinition> columnDefinitions = Utils.getColumnDefinitions(resultSet, streamConstraint);
+                List<ColumnDefinition> columnDefinitions = Utils.getColumnDefinitions(resultSet, streamConstraint,
+                        resultParameterProcessor);
                 return ValueCreator.createStreamValue(TypeCreator.createStreamType(streamConstraint,
                         PredefinedTypes.TYPE_NULL), resultParameterProcessor
                         .createRecordIterator(resultSet, statement, connection, columnDefinitions, streamConstraint));
@@ -240,7 +241,8 @@ public class QueryProcessor {
             throws SQLException, ApplicationError {
         if (type.getTag() == TypeTags.RECORD_TYPE_TAG && !Utils.isSupportedRecordType(type)) {
             RecordType recordConstraint = (RecordType) type;
-            List<ColumnDefinition> columnDefinitions = Utils.getColumnDefinitions(resultSet, recordConstraint);
+            List<ColumnDefinition> columnDefinitions = Utils.getColumnDefinitions(resultSet, recordConstraint,
+                    resultParameterProcessor);
             return createRecord(resultSet, columnDefinitions, recordConstraint, resultParameterProcessor);
         }
 
@@ -248,7 +250,8 @@ public class QueryProcessor {
             throw new TypeMismatchError(String.format("Expected type to be '%s' but found 'record{}'.", type));
         }
 
-        PrimitiveTypeColumnDefinition definition = Utils.getColumnDefinition(resultSet, 1, type);
+        PrimitiveTypeColumnDefinition definition = Utils.getColumnDefinition(resultSet, 1, type,
+                resultParameterProcessor);
         return createValue(resultSet, 1, definition, resultParameterProcessor);
     }
 

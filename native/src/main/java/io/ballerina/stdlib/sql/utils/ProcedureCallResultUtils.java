@@ -75,7 +75,7 @@ public class ProcedureCallResultUtils {
                         .getNativeData(RESULT_SET_TOTAL_NATIVE_DATA_FIELD);
                 if (totalRecordDescriptions == 0) {
                     streamConstraint = getDefaultStreamConstraint();
-                    columnDefinitions = getColumnDefinitions(resultSet, streamConstraint);
+                    columnDefinitions = getColumnDefinitions(resultSet, streamConstraint, resultParameterProcessor);
                 } else {
                     Object[] recordDescriptions = (Object[]) procedureCallResult
                             .getNativeData(TYPE_DESCRIPTIONS_NATIVE_DATA_FIELD);
@@ -83,7 +83,7 @@ public class ProcedureCallResultUtils {
                     if (recordDescription <= totalRecordDescriptions) {
                         streamConstraint = (StructureType) TypeUtils.getReferredType(
                                 ((BTypedesc) recordDescriptions[recordDescription]).getDescribingType());
-                        columnDefinitions = getColumnDefinitions(resultSet, streamConstraint);
+                        columnDefinitions = getColumnDefinitions(resultSet, streamConstraint, resultParameterProcessor);
                         procedureCallResult.addNativeData(RESULT_SET_COUNT_NATIVE_DATA_FIELD, recordDescription + 1);
                     } else {
                         throw new ApplicationError("The record description array count does not match with the " +

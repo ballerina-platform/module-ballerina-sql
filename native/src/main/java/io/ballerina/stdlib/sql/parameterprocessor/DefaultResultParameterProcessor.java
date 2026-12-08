@@ -35,7 +35,6 @@ import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BObject;
 import io.ballerina.runtime.api.values.BStream;
 import io.ballerina.runtime.api.values.BString;
-import io.ballerina.runtime.api.values.BXml;
 import io.ballerina.stdlib.sql.Constants;
 import io.ballerina.stdlib.sql.exception.ApplicationError;
 import io.ballerina.stdlib.sql.exception.DataError;
@@ -61,9 +60,9 @@ import java.sql.SQLXML;
 import java.sql.Struct;
 import java.sql.Time;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -337,7 +336,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
             return null;
         }
         try {
-            List<ColumnDefinition> columnDefinitions = Utils.getColumnDefinitions(resultSet, streamConstraint);
+            List<ColumnDefinition> columnDefinitions = Utils.getColumnDefinitions(resultSet, streamConstraint, this);
             BObject resultIterator = ValueCreator.createObjectValue(ModuleUtils.getModule(),
                     Constants.RESULT_ITERATOR_OBJECT, null, getBalStreamResultIterator());
             resultIterator.addNativeData(Constants.RESULT_SET_NATIVE_DATA_FIELD, resultSet);
@@ -497,7 +496,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                     return fromString(date.toString());
                 case TypeTags.OBJECT_TYPE_TAG:
                 case TypeTags.RECORD_TYPE_TAG:
-                    if (type.getName().equals(io.ballerina.stdlib.time.util.Constants.DATE_RECORD)) {
+                    if (Utils.isTimeRecordType(type, io.ballerina.stdlib.time.util.Constants.DATE_RECORD)) {
                         if (date instanceof Date) {
                             return Utils.createDateRecord((Date) date);
                         } else {
@@ -522,7 +521,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                     return fromString(time.toString());
                 case TypeTags.OBJECT_TYPE_TAG:
                 case TypeTags.RECORD_TYPE_TAG:
-                    if (type.getName().equals(io.ballerina.stdlib.time.util.Constants.TIME_OF_DAY_RECORD)) {
+                    if (Utils.isTimeRecordType(type, io.ballerina.stdlib.time.util.Constants.TIME_OF_DAY_RECORD)) {
                         if (time instanceof Time) {
                             return Utils.createTimeRecord((Time) time);
                         } else {
@@ -548,13 +547,13 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                     return fromString(offsetTime.toString());
                 case TypeTags.OBJECT_TYPE_TAG:
                 case TypeTags.RECORD_TYPE_TAG:
-                    if (type.getName().equals(io.ballerina.stdlib.time.util.Constants.TIME_OF_DAY_RECORD)) {
+                    if (Utils.isTimeRecordType(type, io.ballerina.stdlib.time.util.Constants.TIME_OF_DAY_RECORD)) {
                         return Utils.createTimeWithTimezoneRecord(offsetTime);
                     } else {
                         throw new TypeMismatchError("SQL Time with Timezone", type.getName(), "time:TimeOfDay");
                     }
                 case TypeTags.INT_TAG:
-                    return Time.valueOf(offsetTime.toLocalTime()).getTime();
+                    return offsetTime.atDate(LocalDate.EPOCH).toInstant().toEpochMilli();
             }
         }
         return null;
@@ -569,7 +568,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                     return fromString(timestamp.toString());
                 case TypeTags.OBJECT_TYPE_TAG:
                 case TypeTags.RECORD_TYPE_TAG:
-                    if (type.getName().equalsIgnoreCase(io.ballerina.stdlib.time.util.Constants.CIVIL_RECORD)
+                    if (Utils.isTimeRecordType(type, io.ballerina.stdlib.time.util.Constants.CIVIL_RECORD)
                             && timestamp instanceof Timestamp) {
                         return Utils.createTimestampRecord((Timestamp) timestamp);
                     } else {
@@ -596,17 +595,16 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                     return fromString(offsetDateTime.toString());
                 case TypeTags.OBJECT_TYPE_TAG:
                 case TypeTags.RECORD_TYPE_TAG:
-                    if (type.getName().equalsIgnoreCase(io.ballerina.stdlib.time.util.Constants.CIVIL_RECORD)) {
+                    if (Utils.isTimeRecordType(type, io.ballerina.stdlib.time.util.Constants.CIVIL_RECORD)) {
                         return Utils.createTimestampWithTimezoneRecord(offsetDateTime);
                     } else {
                         throw new TypeMismatchError("SQL Timestamp with Timezone", type.getName(), "time:Civil");
                     }
                 case TypeTags.INT_TAG:
-                    return Timestamp.valueOf(offsetDateTime.toLocalDateTime()).getTime();
+                    return offsetDateTime.toInstant().toEpochMilli();
                 case TypeTags.INTERSECTION_TAG:
                 case TypeTags.TUPLE_TAG:
-                    return Utils.createTimeStruct(Timestamp.valueOf(
-                            offsetDateTime.atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime()).getTime());
+                    return Utils.createTimeStruct(offsetDateTime.toInstant().toEpochMilli());
             }
         }
         return null;
@@ -650,10 +648,10 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
     public Object convertXml(SQLXML value, int sqlType, Type type) throws DataError, SQLException {
         Utils.validatedInvalidFieldAssignment(sqlType, type, "SQL XML");
         if (value != null) {
-            if (type instanceof BXml) {
+            if (type.getTag() == TypeTags.XML_TAG) {
                 return XmlUtils.parse(value.getBinaryStream());
             } else {
-                throw new TypeMismatchError("SQL XML", TypeUtils.getType(value).getName(), "xml");
+                throw new TypeMismatchError("SQL XML", type.getName(), "xml");
             }
         } else {
             return null;

@@ -24,6 +24,7 @@ import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BObject;
 import io.ballerina.runtime.api.values.BString;
+import io.ballerina.runtime.api.values.BXml;
 import io.ballerina.runtime.internal.values.MapValueImpl;
 import io.ballerina.stdlib.sql.TestUtils;
 import io.ballerina.stdlib.sql.exception.ApplicationError;
@@ -31,17 +32,29 @@ import io.ballerina.stdlib.sql.exception.DataError;
 import io.ballerina.stdlib.sql.utils.PrimitiveTypeColumnDefinition;
 import org.testng.annotations.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.Reader;
+import java.io.StringReader;
+import java.io.Writer;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.sql.SQLXML;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.util.Date;
 
+import javax.xml.transform.Result;
+import javax.xml.transform.Source;
+
 import static io.ballerina.runtime.api.utils.StringUtils.fromString;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertNull;
+import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
 
 /**
@@ -135,6 +148,61 @@ public class DefaultResultParameterProcessorTest {
         } catch (Exception ignored) {
             fail("Exception received");
         }
+    }
+
+    @Test
+    void convertXmlValueTest() throws Exception {
+        NullAndErrorCheckClass testClass = new NullAndErrorCheckClass();
+        Object value = testClass.convertXml(getSqlXml("<a>1</a>"), Types.SQLXML, PredefinedTypes.TYPE_XML);
+        assertTrue(value instanceof BXml);
+        assertEquals(value.toString(), "<a>1</a>");
+    }
+
+    private static SQLXML getSqlXml(String xml) {
+        return new SQLXML() {
+            @Override
+            public void free() {
+            }
+
+            @Override
+            public InputStream getBinaryStream() {
+                return new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8));
+            }
+
+            @Override
+            public OutputStream setBinaryStream() {
+                return null;
+            }
+
+            @Override
+            public Reader getCharacterStream() {
+                return new StringReader(xml);
+            }
+
+            @Override
+            public Writer setCharacterStream() {
+                return null;
+            }
+
+            @Override
+            public String getString() {
+                return xml;
+            }
+
+            @Override
+            public void setString(String value) {
+            }
+
+            @Override
+            public <T extends Source> T getSource(Class<T> sourceClass) {
+                return null;
+            }
+
+            @Override
+            public <T extends Result> T setResult(Class<T> resultClass) {
+                return null;
+            }
+        };
     }
 
     @Test

@@ -18,6 +18,7 @@
 
 package io.ballerina.stdlib.sql.parameterprocessor;
 
+import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BArray;
@@ -29,6 +30,7 @@ import io.ballerina.runtime.api.values.BXml;
 import io.ballerina.stdlib.sql.Constants;
 import io.ballerina.stdlib.sql.exception.DataError;
 import io.ballerina.stdlib.sql.exception.UnsupportedTypeError;
+import io.ballerina.stdlib.sql.utils.Utils;
 
 import java.sql.CallableStatement;
 import java.sql.Connection;
@@ -313,7 +315,12 @@ public abstract class AbstractStatementParameterProcessor {
     private void setSqlTypedParam(Connection connection, PreparedStatement preparedStatement, int index,
                                   BObject typedValue)
             throws DataError, SQLException {
-        String sqlType = TypeUtils.getType(typedValue).getName();
+        Type valueType = TypeUtils.getType(typedValue);
+        if (!Utils.isSqlModuleType(valueType)) {
+            setCustomSqlTypedParam(connection, preparedStatement, index, typedValue);
+            return;
+        }
+        String sqlType = valueType.getName();
         Object value = typedValue.get(Constants.TypedValueFields.VALUE);
         switch (sqlType) {
             case Constants.SqlTypes.VARCHAR:
@@ -463,7 +470,11 @@ public abstract class AbstractStatementParameterProcessor {
     }
 
     private int getSQLType(BObject typedValue) throws DataError, SQLException {
-        String sqlType = TypeUtils.getType(typedValue).getName();
+        Type valueType = TypeUtils.getType(typedValue);
+        if (!Utils.isSqlModuleType(valueType)) {
+            return getCustomSQLType(typedValue);
+        }
+        String sqlType = valueType.getName();
         int sqlTypeValue;
         switch (sqlType) {
             case Constants.SqlTypes.VARCHAR:
@@ -582,7 +593,11 @@ public abstract class AbstractStatementParameterProcessor {
 
     private int setBMapParams(Connection connection, PreparedStatement preparedStatement, int index,
                               BMap value, boolean returnType) throws DataError, SQLException {
-        String sqlType = value.getType().getName();
+        Type valueType = TypeUtils.getImpliedType(value.getType());
+        if (!Utils.isSupportedRecordType(valueType)) {
+            return setCustomBOpenRecord(connection, preparedStatement, index, value, returnType);
+        }
+        String sqlType = valueType.getName();
         int sqlTypeValue;
         switch (sqlType) {
             case Constants.SqlTypes.CIVIL:
