@@ -227,7 +227,8 @@ public class OutParameterProcessor {
                     if (value == null) {
                         return null;
                     }
-                    return resultParameterProcessor.convertDouble((float) value, sqlType, ballerinaType, false);
+                    return resultParameterProcessor.convertDouble(((Number) value).doubleValue(), sqlType,
+                            ballerinaType, false);
                 case Types.DOUBLE:
                     if (value == null) {
                         return null;

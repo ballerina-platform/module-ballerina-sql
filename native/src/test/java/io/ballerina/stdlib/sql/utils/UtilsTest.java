@@ -18,11 +18,16 @@
 
 package io.ballerina.stdlib.sql.utils;
 
+import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.StructureType;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.stdlib.sql.TestUtils;
+import io.ballerina.stdlib.sql.parameterprocessor.DefaultResultParameterProcessor;
 import org.testng.annotations.Test;
 
+import java.lang.reflect.Proxy;
+import java.sql.ResultSet;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -55,5 +60,23 @@ public class UtilsTest {
         list.add(columnDefinition2);
         StructureType structureType = Utils.getDefaultRecordType(list);
         assertEquals(structureType.getFlags(), 0);
+    }
+
+    @Test
+    void getResultReadsFloatColumnAsDoubleTest() throws Exception {
+        ResultSet resultSet = (ResultSet) Proxy.newProxyInstance(ResultSet.class.getClassLoader(),
+                new Class<?>[]{ResultSet.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getFloat" -> 1.1f;
+                    case "getDouble" -> 1.1d;
+                    case "wasNull" -> false;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        PrimitiveTypeColumnDefinition floatColumn = new PrimitiveTypeColumnDefinition("float_type", Types.FLOAT,
+                "FLOAT", true, 1, "float_type", PredefinedTypes.TYPE_FLOAT);
+        PrimitiveTypeColumnDefinition realColumn = new PrimitiveTypeColumnDefinition("real_type", Types.REAL,
+                "REAL", true, 1, "real_type", PredefinedTypes.TYPE_FLOAT);
+        assertEquals(Utils.getResult(resultSet, 1, floatColumn, DefaultResultParameterProcessor.getInstance()), 1.1d);
+        assertEquals(Utils.getResult(resultSet, 1, realColumn, DefaultResultParameterProcessor.getInstance()),
+                (double) 1.1f);
     }
 }

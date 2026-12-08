@@ -18,6 +18,7 @@
 
 package io.ballerina.stdlib.sql.parameterprocessor;
 
+import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BArray;
@@ -250,10 +251,22 @@ public abstract class AbstractStatementParameterProcessor {
             } else if (object instanceof BArray) {
                 BArray objectArray = (BArray) object;
 
-                // If the type passed is time:Utc
-                if (objectArray.getType().toString().equals(Constants.SqlTypes.UTC)) {
+                // `time:Utc` is the only tuple type in `sql:Value`.
+                if (TypeUtils.getImpliedType(objectArray.getType()).getTag() == TypeTags.TUPLE_TAG) {
                     setTimestamp(preparedStatement, objectArray.getType().getName(), index, objectArray);
                     return Types.TIMESTAMP;
+                }
+
+                Type elementType = TypeUtils.getImpliedType(objectArray.getElementType());
+                if (elementType.getTag() == TypeTags.RECORD_TYPE_TAG) {
+                    String recordName = elementType.getName();
+                    if (recordName.equals(Constants.SqlTypes.CIVIL)) {
+                        setDateTimeArray(connection, preparedStatement, index, objectArray);
+                        return Types.ARRAY;
+                    } else if (recordName.equals(Constants.SqlTypes.TIME_RECORD)) {
+                        setTimeArray(connection, preparedStatement, index, objectArray);
+                        return Types.ARRAY;
+                    }
                 }
 
                 String type = objectArray.getElementType().toString();

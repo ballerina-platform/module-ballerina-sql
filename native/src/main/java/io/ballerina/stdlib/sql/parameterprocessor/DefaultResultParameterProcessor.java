@@ -79,6 +79,7 @@ import static io.ballerina.stdlib.sql.utils.Utils.getErrorStream;
 public class DefaultResultParameterProcessor extends AbstractResultParameterProcessor {
     private static final Object lock = new Object();
     private static volatile DefaultResultParameterProcessor instance;
+    private static final long MILLIS_PER_DAY = 86_400_000L;
 
     public DefaultResultParameterProcessor() {
     }
@@ -507,7 +508,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                         throw new TypeMismatchError("SQL Date", Utils.getBTypeName(type), "time:Date");
                     }
                 case TypeTags.INT_TAG:
-                    return date.getTime();
+                    return Utils.toUtcEpochMillis(date);
             }
         }
         return null;
@@ -532,7 +533,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                         throw new TypeMismatchError("SQL Time", type.getName(), "time:TimeOfDay");
                     }
                 case TypeTags.INT_TAG:
-                    return time.getTime();
+                    return Math.floorMod(Utils.toUtcEpochMillis(time), MILLIS_PER_DAY);
             }
         }
         return null;
@@ -576,10 +577,10 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                         throw new TypeMismatchError("SQL Timestamp", type.getName(), "time:Civil");
                     }
                 case TypeTags.INT_TAG:
-                    return timestamp.getTime();
+                    return Utils.toUtcEpochMillis(timestamp);
                 case TypeTags.INTERSECTION_TAG:
                 case TypeTags.TUPLE_TAG:
-                    return Utils.createTimeStruct(timestamp.getTime());
+                    return Utils.createTimeStruct(Utils.toUtcEpochMillis(timestamp));
             }
         }
         return null;
@@ -663,11 +664,6 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
     private Object processCharacterTypes(CallableStatement statement, int paramIndex)
             throws SQLException {
         return statement.getString(paramIndex);
-    }
-
-    private Object processFloatAndReal(CallableStatement statement, int paramIndex)
-            throws SQLException {
-        return statement.getFloat(paramIndex);
     }
 
     private Object processNumericAndDecimal(CallableStatement statement, int paramIndex)
@@ -818,13 +814,13 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
 
     @Override
     public Object processReal(CallableStatement statement, int paramIndex) throws SQLException {
-        return processFloatAndReal(statement, paramIndex);
+        return statement.getFloat(paramIndex);
     }
 
     @Override
     public Object processFloat(CallableStatement statement, int paramIndex)
             throws SQLException {
-        return processFloatAndReal(statement, paramIndex);
+        return statement.getDouble(paramIndex);
     }
 
     @Override

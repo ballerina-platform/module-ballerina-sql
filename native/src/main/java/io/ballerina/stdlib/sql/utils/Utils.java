@@ -70,6 +70,7 @@ import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -203,6 +204,18 @@ public class Utils {
 
     public static BArray createTimeStruct(long millis) {
         return TimeValueHandler.createUtcFromMilliSeconds(millis);
+    }
+
+    /**
+     * Returns the milliseconds from the epoch to the local date-time of a driver value, interpreted in UTC.
+     *
+     * @param value a `DATE`, `TIME` or `TIMESTAMP` value as returned by the driver
+     * @return the milliseconds from the epoch
+     */
+    public static long toUtcEpochMillis(java.util.Date value) {
+        LocalDateTime localDateTime = value instanceof Timestamp timestamp ? timestamp.toLocalDateTime()
+                : new Timestamp(value.getTime()).toLocalDateTime();
+        return localDateTime.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 
     public static Object getGeneratedKeys(ResultSet rs) throws SQLException {
@@ -574,8 +587,8 @@ public class Utils {
             case Types.BIGINT:
                 return resultParameterProcessor.processLongResult(resultSet, columnIndex, sqlType, ballerinaType);
             case Types.REAL:
-            case Types.FLOAT:
                 return resultParameterProcessor.processFloatResult(resultSet, columnIndex, sqlType, ballerinaType);
+            case Types.FLOAT:
             case Types.DOUBLE:
                 return resultParameterProcessor.processDoubleResult(resultSet, columnIndex, sqlType, ballerinaType);
             case Types.NUMERIC:
