@@ -128,19 +128,51 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
     protected Object[] getIntValueArrayData(Object value, String type, String dataType) throws DataError {
         int arrayLength = ((BArray) value).size();
         Object innerValue;
-        Object[] arrayData = new Short[arrayLength];
+        boolean isSmallInt = Constants.SqlArrays.SMALLINT.equals(type);
+        boolean isInteger = Constants.SqlArrays.INTEGER.equals(type);
+        Object[] arrayData = isSmallInt ? new Short[arrayLength]
+                : isInteger ? new Integer[arrayLength] : new Long[arrayLength];
         BArray array = ((BArray) value);
         for (int i = 0; i < arrayLength; i++) {
             innerValue = array.get(i);
             if (innerValue == null) {
                 arrayData[i] = null;
             } else if (innerValue instanceof Integer || innerValue instanceof Long) {
-                arrayData[i] = ((Number) innerValue).shortValue();
+                long longValue = ((Number) innerValue).longValue();
+                if (isSmallInt) {
+                    arrayData[i] = (short) checkIntRange(longValue, Short.MIN_VALUE, Short.MAX_VALUE, type);
+                } else if (isInteger) {
+                    arrayData[i] = (int) checkIntRange(longValue, Integer.MIN_VALUE, Integer.MAX_VALUE, type);
+                } else {
+                    arrayData[i] = longValue;
+                }
             } else {
                 throw Utils.throwInvalidParameterError(innerValue, dataType);
             }
         }
         return new Object[]{arrayData, type};
+    }
+
+    private static long checkIntRange(long value, long min, long max, String sqlType) throws DataError {
+        if (value < min || value > max) {
+            throw new DataError("The value " + value + " is out of range for SQL type " + sqlType + ".");
+        }
+        return value;
+    }
+
+    private static BigDecimal toExactBigDecimal(Object value, String sqlType) throws DataError {
+        if (value instanceof Long || value instanceof Integer) {
+            return BigDecimal.valueOf(((Number) value).longValue());
+        } else if (value instanceof Double || value instanceof Float) {
+            double doubleValue = ((Number) value).doubleValue();
+            if (Double.isNaN(doubleValue) || Double.isInfinite(doubleValue)) {
+                throw new DataError("A NaN or infinite float cannot be passed for SQL type " + sqlType + ".");
+            }
+            return new BigDecimal(doubleValue, MathContext.DECIMAL64);
+        } else if (value instanceof BDecimal) {
+            return ((BDecimal) value).decimalValue();
+        }
+        throw Utils.throwInvalidParameterError(value, sqlType);
     }
 
     protected Object[] getDecimalValueArrayData(Object value) throws DataError {
@@ -150,17 +182,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         BArray array = ((BArray) value);
         for (int i = 0; i < arrayLength; i++) {
             innerValue = array.get(i);
-            if (innerValue == null) {
-                arrayData[i] = null;
-            } else if (innerValue instanceof Double || innerValue instanceof Long) {
-                arrayData[i] = new BigDecimal(((Number) innerValue).doubleValue(), MathContext.DECIMAL64);
-            } else if (innerValue instanceof Integer || innerValue instanceof Float) {
-                arrayData[i] = new BigDecimal(((Number) innerValue).doubleValue(), MathContext.DECIMAL32);
-            } else if (innerValue instanceof BDecimal) {
-                arrayData[i] = ((BDecimal) innerValue).decimalValue();
-            } else {
-                throw Utils.throwInvalidParameterError(innerValue, "Decimal Array");
-            }
+            arrayData[i] = innerValue == null ? null : toExactBigDecimal(innerValue, "Decimal Array");
         }
         return new Object[]{arrayData, Constants.SqlArrays.DECIMAL};
     }
@@ -194,17 +216,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         BArray array = ((BArray) value);
         for (int i = 0; i < arrayLength; i++) {
             innerValue = array.get(i);
-            if (innerValue == null) {
-                arrayData[i] = null;
-            } else if (innerValue instanceof Double || innerValue instanceof Long) {
-                arrayData[i] = new BigDecimal(((Number) innerValue).doubleValue(), MathContext.DECIMAL64);
-            } else if (innerValue instanceof Integer || innerValue instanceof Float) {
-                arrayData[i] = new BigDecimal(((Number) innerValue).doubleValue(), MathContext.DECIMAL32);
-            } else if (innerValue instanceof BDecimal) {
-                arrayData[i] = ((BDecimal) innerValue).decimalValue();
-            } else {
-                throw Utils.throwInvalidParameterError(innerValue, "Numeric Array");
-            }
+            arrayData[i] = innerValue == null ? null : toExactBigDecimal(innerValue, "Numeric Array");
         }
         return new Object[]{arrayData, Constants.SqlArrays.NUMERIC};
     }
@@ -668,16 +680,8 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
             throws SQLException, DataError {
         if (value == null) {
             preparedStatement.setNull(index, Types.DECIMAL);
-        } else if (value instanceof Double || value instanceof Long) {
-            preparedStatement.setBigDecimal(index, new BigDecimal(((Number) value).doubleValue(),
-                    MathContext.DECIMAL64));
-        } else if (value instanceof Integer || value instanceof Float) {
-            preparedStatement.setBigDecimal(index, new BigDecimal(((Number) value).doubleValue(),
-                    MathContext.DECIMAL32));
-        } else if (value instanceof BDecimal) {
-            preparedStatement.setBigDecimal(index, ((BDecimal) value).decimalValue());
         } else {
-            throw Utils.throwInvalidParameterError(value, sqlType);
+            preparedStatement.setBigDecimal(index, toExactBigDecimal(value, sqlType));
         }
     }
 
@@ -933,7 +937,8 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         if (value == null) {
             preparedStatement.setNull(index, Types.INTEGER);
         } else if (value instanceof Integer || value instanceof Long) {
-            preparedStatement.setInt(index, ((Number) value).intValue());
+            preparedStatement.setInt(index, (int) checkIntRange(((Number) value).longValue(), Integer.MIN_VALUE,
+                    Integer.MAX_VALUE, sqlType));
         } else {
             throw Utils.throwInvalidParameterError(value, sqlType);
         }
@@ -967,7 +972,8 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         if (value == null) {
             preparedStatement.setNull(index, Types.SMALLINT);
         } else if (value instanceof Integer || value instanceof Long) {
-            preparedStatement.setShort(index, ((Number) value).shortValue());
+            preparedStatement.setShort(index, (short) checkIntRange(((Number) value).longValue(), Short.MIN_VALUE,
+                    Short.MAX_VALUE, sqlType));
         } else {
             throw Utils.throwInvalidParameterError(value, sqlType);
         }
