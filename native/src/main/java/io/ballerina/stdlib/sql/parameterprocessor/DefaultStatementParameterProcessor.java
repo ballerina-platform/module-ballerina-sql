@@ -130,8 +130,14 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         Object innerValue;
         boolean isSmallInt = Constants.SqlArrays.SMALLINT.equals(type);
         boolean isInteger = Constants.SqlArrays.INTEGER.equals(type);
-        Object[] arrayData = isSmallInt ? new Short[arrayLength]
-                : isInteger ? new Integer[arrayLength] : new Long[arrayLength];
+        Object[] arrayData;
+        if (isSmallInt) {
+            arrayData = new Short[arrayLength];
+        } else if (isInteger) {
+            arrayData = new Integer[arrayLength];
+        } else {
+            arrayData = new Long[arrayLength];
+        }
         BArray array = ((BArray) value);
         for (int i = 0; i < arrayLength; i++) {
             innerValue = array.get(i);
@@ -168,7 +174,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
             if (Double.isNaN(doubleValue) || Double.isInfinite(doubleValue)) {
                 throw new DataError("A NaN or infinite float cannot be passed for SQL type " + sqlType + ".");
             }
-            return new BigDecimal(doubleValue, MathContext.DECIMAL64);
+            return new BigDecimal(Double.toString(doubleValue), MathContext.DECIMAL64);
         } else if (value instanceof BDecimal) {
             return ((BDecimal) value).decimalValue();
         }
