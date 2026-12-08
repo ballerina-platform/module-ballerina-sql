@@ -259,6 +259,7 @@ public abstract class AbstractStatementParameterProcessor {
                 String type = objectArray.getElementType().toString();
                 if (objectArray.getElementType().getTag() == TypeTags.BYTE_TAG) {
                     preparedStatement.setBytes(index, objectArray.getBytes());
+                    return Types.VARBINARY;
                 } else if (objectArray.getElementType().getTag() == TypeTags.ARRAY_TAG ||
                         type.equals(Constants.SqlTypes.OPTIONAL_BYTE) ||
                         type.equals(Constants.SqlTypes.BYTE_ARRAY_TYPE)) {
@@ -516,19 +517,11 @@ public abstract class AbstractStatementParameterProcessor {
                 sqlTypeValue = Types.VARBINARY;
                 break;
             case Constants.SqlTypes.BLOB:
-                if (typedValue instanceof BArray) {
-                    sqlTypeValue = Types.VARBINARY;
-                } else {
-                    sqlTypeValue = Types.LONGVARBINARY;
-                }
+                sqlTypeValue = Types.LONGVARBINARY;
                 break;
             case Constants.SqlTypes.CLOB:
             case Constants.SqlTypes.NCLOB:
-                if (typedValue instanceof BString) {
-                    sqlTypeValue = Types.CLOB;
-                } else {
-                    sqlTypeValue = Types.LONGVARCHAR;
-                }
+                sqlTypeValue = Types.LONGVARCHAR;
                 break;
             case Constants.SqlTypes.DATE:
                 sqlTypeValue = Types.DATE;

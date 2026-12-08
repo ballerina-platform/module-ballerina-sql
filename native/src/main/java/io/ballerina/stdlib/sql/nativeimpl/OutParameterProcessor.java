@@ -18,18 +18,23 @@
 
 package io.ballerina.stdlib.sql.nativeimpl;
 
+import io.ballerina.runtime.api.creators.ValueCreator;
+import io.ballerina.runtime.api.types.ArrayType;
 import io.ballerina.runtime.api.types.RecordType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
+import io.ballerina.runtime.api.types.UnionType;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BObject;
 import io.ballerina.runtime.api.values.BStream;
 import io.ballerina.runtime.api.values.BTypedesc;
 import io.ballerina.stdlib.sql.Constants;
 import io.ballerina.stdlib.sql.exception.ApplicationError;
+import io.ballerina.stdlib.sql.exception.TypeMismatchError;
 import io.ballerina.stdlib.sql.parameterprocessor.AbstractResultParameterProcessor;
 import io.ballerina.stdlib.sql.parameterprocessor.DefaultResultParameterProcessor;
 import io.ballerina.stdlib.sql.utils.ErrorGenerator;
+import io.ballerina.stdlib.sql.utils.Utils;
 
 import java.math.BigDecimal;
 import java.sql.Array;
@@ -48,6 +53,7 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
+import java.util.List;
 
 import static io.ballerina.stdlib.sql.Constants.PARAMETER_INDEX_META_DATA;
 import static io.ballerina.stdlib.sql.Constants.PROCEDURE_CALL_RESULT;
@@ -80,12 +86,22 @@ public class OutParameterProcessor {
     }
 
     private static Object populateOutParameter(BObject parameter) throws SQLException, ApplicationError {
+        return populateOutParameter(parameter, null);
+    }
+
+    private static Object populateOutParameter(BObject parameter, Type targetType)
+            throws SQLException, ApplicationError {
         int paramIndex = (int) parameter.getNativeData(PARAMETER_INDEX_META_DATA);
         int sqlType = (int) parameter.getNativeData(Constants.ParameterObject.SQL_TYPE_NATIVE_DATA);
         CallableStatement statement = (CallableStatement) parameter.getNativeData(STATEMENT_NATIVE_DATA_FIELD);
         BObject procedureCallResult = (BObject) parameter.getNativeData(PROCEDURE_CALL_RESULT);
         AbstractResultParameterProcessor resultParameterProcessor = (AbstractResultParameterProcessor) parameter
                 .getNativeData(RESULT_PARAMETER_PROCESSOR);
+        boolean isBinary = sqlType == Types.BINARY || sqlType == Types.VARBINARY || sqlType == Types.LONGVARBINARY;
+        if (isBinary && targetType != null && targetType.getTag() == TypeTags.STRING_TAG) {
+            // A string target gets the driver's string form of a binary value.
+            return statement.getString(paramIndex);
+        }
         Object result = switch (sqlType) {
             case Types.CHAR -> resultParameterProcessor.processChar(statement, paramIndex);
             case Types.VARCHAR -> resultParameterProcessor.processVarchar(statement, paramIndex);
@@ -132,6 +148,31 @@ public class OutParameterProcessor {
         return result;
     }
 
+    private static long toInt(BigDecimal value) throws TypeMismatchError {
+        try {
+            return value.toBigIntegerExact().longValueExact();
+        } catch (ArithmeticException e) {
+            throw new TypeMismatchError(String.format(
+                    "The SQL decimal value '%s' cannot be converted to 'int' without loss.", value.toPlainString()));
+        }
+    }
+
+    private static Type getOptionalMemberType(UnionType unionType) {
+        List<Type> memberTypes = unionType.getMemberTypes();
+        if (memberTypes.size() != 2) {
+            return null;
+        }
+        Type first = TypeUtils.getReferredType(memberTypes.get(0));
+        Type second = TypeUtils.getReferredType(memberTypes.get(1));
+        if (first.getTag() == TypeTags.NULL_TAG && second.getTag() != TypeTags.UNION_TAG) {
+            return second;
+        }
+        if (second.getTag() == TypeTags.NULL_TAG && first.getTag() != TypeTags.UNION_TAG) {
+            return first;
+        }
+        return null;
+    }
+
     public static BStream get(BObject result, Object recordType,
                               AbstractResultParameterProcessor resultParameterProcessor) {
         Object value;
@@ -149,16 +190,29 @@ public class OutParameterProcessor {
     public static Object get(BObject result, BTypedesc typeDesc,
                               AbstractResultParameterProcessor resultParameterProcessor, String parameterType) {
         int sqlType = (int) result.getNativeData(Constants.ParameterObject.SQL_TYPE_NATIVE_DATA);
+        Type describingType = TypeUtils.getReferredType(typeDesc.getDescribingType());
+        Type ballerinaType = describingType.getTag() == TypeTags.UNION_TAG
+                ? getOptionalMemberType((UnionType) describingType) : describingType;
         Object value;
+        boolean isNull;
         try {
-            value = populateOutParameter(result);
+            value = populateOutParameter(result, ballerinaType);
+            CallableStatement statement = (CallableStatement) result.getNativeData(STATEMENT_NATIVE_DATA_FIELD);
+            isNull = value == null || statement.wasNull();
         } catch (SQLException | ApplicationError e) {
             return ErrorGenerator.getSQLError(e, "Failed to read parameter value.");
         }
-        Type ballerinaType = TypeUtils.getReferredType(typeDesc.getDescribingType());
         try {
-            if (ballerinaType.getTag() == TypeTags.UNION_TAG) {
+            if (ballerinaType == null) {
                 throw new ApplicationError(parameterType + " 'get' function does not support union return type.");
+            }
+            if (isNull) {
+                if (ballerinaType != describingType) {
+                    return null;
+                }
+                throw new TypeMismatchError(String.format(
+                        "The SQL NULL value of the %s cannot be converted to the non-nilable type '%s'.",
+                        parameterType, Utils.getBTypeName(ballerinaType)));
             }
             switch (sqlType) {
                 case Types.CHAR:
@@ -175,7 +229,10 @@ public class OutParameterProcessor {
                 case Types.ARRAY:
                     Array array = (Array) value;
                     Object[] dataArray = (Object[]) array.getArray();
-                    if (dataArray != null && dataArray.length != 0) {
+                    if (dataArray.length == 0 && ballerinaType.getTag() == TypeTags.ARRAY_TAG) {
+                        return ValueCreator.createArrayValue((ArrayType) ballerinaType);
+                    }
+                    if (dataArray.length != 0) {
                         String objectType = TypeUtils.getType(result).getName();
                         if (objectType.equals(Constants.ParameterObject.INOUT_PARAMETER) ||
                                 objectType.equals(Constants.OutParameterTypes.ARRAY)) {
@@ -212,38 +269,23 @@ public class OutParameterProcessor {
                     );
                 case Types.TINYINT:
                 case Types.SMALLINT:
-                    if (value == null) {
-                        return null;
-                    }
                     return resultParameterProcessor.convertInteger((int) value, sqlType, ballerinaType, false);
                 case Types.INTEGER:
                 case Types.BIGINT:
-                    if (value == null) {
-                        return null;
-                    }
                     return resultParameterProcessor.convertInteger((long) value, sqlType, ballerinaType, false);
                 case Types.REAL:
                 case Types.FLOAT:
-                    if (value == null) {
-                        return null;
-                    }
                     return resultParameterProcessor.convertDouble((float) value, sqlType, ballerinaType, false);
                 case Types.DOUBLE:
-                    if (value == null) {
-                        return null;
-                    }
                     return resultParameterProcessor.convertDouble((double) value, sqlType, ballerinaType, false);
                 case Types.NUMERIC:
                 case Types.DECIMAL:
-                    if (value == null) {
-                        return null;
+                    if (ballerinaType.getTag() == TypeTags.INT_TAG) {
+                        return toInt((BigDecimal) value);
                     }
                     return resultParameterProcessor.convertDecimal((BigDecimal) value, sqlType, ballerinaType, false);
                 case Types.BIT:
                 case Types.BOOLEAN:
-                    if (value == null) {
-                        return null;
-                    }
                     return resultParameterProcessor.convertBoolean((boolean) value, sqlType, ballerinaType, false);
                 case Types.REF:
                 case Types.STRUCT:

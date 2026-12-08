@@ -1333,6 +1333,17 @@ public class Utils {
         return KNOWN_RECORD_TYPES.contains(getBTypeName(ballerinaType));
     }
 
+    /**
+     * Returns whether a type is `byte[]`.
+     *
+     * @param ballerinaType the type, with type references resolved
+     * @return true if the type is an array of `byte`
+     */
+    public static boolean isByteArrayType(Type ballerinaType) {
+        return ballerinaType instanceof ArrayType arrayType
+                && TypeUtils.getReferredType(arrayType.getElementType()).getTag() == TypeTags.BYTE_TAG;
+    }
+
     public static boolean isEnumType(Type ballerinaType) {
         return ballerinaType instanceof UnionType &&
                 ((UnionType) ballerinaType).getMemberTypes().stream()
