@@ -43,6 +43,7 @@ import io.ballerina.stdlib.sql.utils.Utils;
 
 import java.sql.CallableStatement;
 import java.sql.Connection;
+import java.sql.ParameterMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -122,7 +123,7 @@ public class CallProcessor {
 
                 HashMap<Integer, Integer> outputParamTypes = new HashMap<>();
                 setCallParameters(connection, statement, paramSQLString, outputParamTypes,
-                        statementParameterProcessor);
+                        statementParameterProcessor, isWithinTrxBlock);
 
                 boolean resultType = statement.execute();
 
@@ -180,9 +181,12 @@ public class CallProcessor {
 
     private static void setCallParameters(Connection connection, CallableStatement statement,
                                           BObject paramString, HashMap<Integer, Integer> outputParamTypes,
-                                          AbstractStatementParameterProcessor statementParameterProcessor)
+                                          AbstractStatementParameterProcessor statementParameterProcessor,
+                                          boolean isWithinTrxBlock)
             throws SQLException, ApplicationError {
         BArray arrayValue = paramString.getArrayValue(Constants.ParameterizedQueryFields.INSERTIONS);
+        boolean parameterMetaDataRead = false;
+        ParameterMetaData parameterMetaData = null;
         for (int i = 0; i < arrayValue.size(); i++) {
             Object object = arrayValue.get(i);
             int index = i + 1;
@@ -202,8 +206,17 @@ public class CallProcessor {
                 switch (parameterType) {
                     case Constants.ParameterObject.INOUT_PARAMETER:
                         Object innerObject = objectValue.get(Constants.ParameterObject.IN_VALUE_FIELD);
-                        sqlType = statementParameterProcessor.setSQLValueParam(connection, statement,
-                                index, innerObject, true);
+                        if (innerObject == null) {
+                            if (!parameterMetaDataRead) {
+                                parameterMetaData = getParameterMetaData(connection, statement, isWithinTrxBlock);
+                                parameterMetaDataRead = true;
+                            }
+                            sqlType = statementParameterProcessor.setNilInOutParam(connection, statement, index,
+                                    parameterMetaData);
+                        } else {
+                            sqlType = statementParameterProcessor.setSQLValueParam(connection, statement,
+                                    index, innerObject, true);
+                        }
                         outputParamTypes.put(index, sqlType);
                         statementParameterProcessor.registerOutParameter(statement, index,
                                 objectValue, sqlType);
@@ -222,6 +235,19 @@ public class CallProcessor {
                 statementParameterProcessor.setSQLValueParam(connection, statement, index, object,
                         false);
             }
+        }
+    }
+
+    private static ParameterMetaData getParameterMetaData(Connection connection, CallableStatement statement,
+                                                          boolean isWithinTrxBlock) {
+        // A failed lookup can doom the active transaction, for example on SQL Server with XACT_ABORT ON.
+        try {
+            if (isWithinTrxBlock || !connection.getAutoCommit()) {
+                return null;
+            }
+            return statement.getParameterMetaData();
+        } catch (SQLException | RuntimeException e) {
+            return null;
         }
     }
 

@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- [Register an untyped `()` INOUT parameter with the SQL type the driver reports for it](https://github.com/ballerina-platform/ballerina-library/issues/10069)
+
 ### Changed
 - [Fix the error when a SQL `NULL` JSON value is retrieved into a `json` or `json?` field](https://github.com/ballerina-platform/ballerina-library/issues/9254)
 
