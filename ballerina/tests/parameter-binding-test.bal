@@ -166,6 +166,17 @@ function testUtcTupleLiteralParameter() returns error? {
 @test:Config {
     groups: ["parameter-binding"]
 }
+function testNonUtcTupleParameter() returns error? {
+    [int, int] pair = [1, 2];
+    string|error result = bindAndReadString(
+            `INSERT INTO BindingTypes (row_id, string_type) VALUES (41, ${pair})`,
+            `SELECT string_type FROM BindingTypes WHERE row_id = 41`);
+    test:assertTrue(result is DataError, result is error ? result.message() : result);
+}
+
+@test:Config {
+    groups: ["parameter-binding"]
+}
 function testCivilArrayParameter() returns error? {
     time:Civil[] value = [{year: 2021, month: 2, day: 3, hour: 10, minute: 20, second: 30}];
     string stored = check bindAndReadString(

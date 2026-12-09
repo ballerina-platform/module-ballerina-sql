@@ -251,10 +251,14 @@ public abstract class AbstractStatementParameterProcessor {
             } else if (object instanceof BArray) {
                 BArray objectArray = (BArray) object;
 
-                // `time:Utc` is the only tuple type in `sql:Value`.
                 if (TypeUtils.getImpliedType(objectArray.getType()).getTag() == TypeTags.TUPLE_TAG) {
-                    setTimestamp(preparedStatement, objectArray.getType().getName(), index, objectArray);
-                    return Types.TIMESTAMP;
+                    // A `time:Utc` from the time APIs has an anonymous tuple type, so it is matched by shape.
+                    if (isUtc(objectArray)) {
+                        setTimestamp(preparedStatement, objectArray.getType().getName(), index, objectArray);
+                        return Types.TIMESTAMP;
+                    }
+                    throw new DataError("A tuple parameter other than time:Utc is not supported, but found "
+                            + objectArray.getType() + ".");
                 }
 
                 Type elementType = TypeUtils.getImpliedType(objectArray.getElementType());
@@ -614,5 +618,9 @@ public abstract class AbstractStatementParameterProcessor {
                 sqlTypeValue = setCustomBOpenRecord(connection, preparedStatement, index, value, returnType);
         }
         return sqlTypeValue;
+    }
+
+    private static boolean isUtc(BArray tuple) {
+        return tuple.size() == 2 && tuple.get(0) instanceof Long && tuple.get(1) instanceof BDecimal;
     }
 }
