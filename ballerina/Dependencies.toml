@@ -315,6 +315,15 @@ modules = [
 
 [[package]]
 org = "ballerina"
+name = "scan"
+version = "1.0.0"
+scope = "testOnly"
+modules = [
+	{org = "ballerina", packageName = "scan", moduleName = "scan"}
+]
+
+[[package]]
+org = "ballerina"
 name = "sql"
 version = "1.19.1"
 dependencies = [
@@ -326,6 +335,7 @@ dependencies = [
 	{org = "ballerina", name = "lang.string"},
 	{org = "ballerina", name = "lang.transaction"},
 	{org = "ballerina", name = "os"},
+	{org = "ballerina", name = "scan"},
 	{org = "ballerina", name = "test"},
 	{org = "ballerina", name = "time"},
 	{org = "ballerinai", name = "transaction"}

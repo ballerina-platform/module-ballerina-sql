@@ -13,8 +13,10 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import ballerina/jballerina.java;
 import ballerina/lang.runtime as runtime;
 import ballerina/lang.'string as strings;
+import ballerina/scan;
 import ballerina/test;
 
 string poolDB_1 = urlPrefix + "9002/Pool1";
@@ -580,6 +582,94 @@ function drainGlobalPool(string url) returns error? {
     }
     validateConnectionTimeoutError(returnArray[10]);
 }
+
+@test:Config {
+    groups: ["pool"]
+}
+@scan:Suppress {rules: [scan:HARD_CODED_SECRET], reason: "Password of a user created by this test in the test database"}
+function testGlobalPoolNotSharedAcrossUsers() returns error? {
+    MockClient adminClient = check new (url = poolDB_1, user = user, password = password);
+    _ = check adminClient->execute(`CREATE USER POOL_KEY_U1 PASSWORD 'u1pass'`);
+    MockClient userClient = check new (url = poolDB_1, user = "POOL_KEY_U1", password = "u1pass");
+
+    string adminUser = check adminClient->queryRow(`VALUES CURRENT_USER`);
+    string otherUser = check userClient->queryRow(`VALUES CURRENT_USER`);
+    test:assertEquals(adminUser, user);
+    test:assertEquals(otherUser, "POOL_KEY_U1");
+
+    check userClient.close();
+    check adminClient.close();
+}
+
+@test:Config {
+    groups: ["pool"]
+}
+@scan:Suppress {rules: [scan:HARD_CODED_SECRET], reason: "Deliberately wrong password for the test database"}
+function testGlobalPoolNotSharedWithWrongPassword() returns error? {
+    MockClient adminClient = check new (url = poolDB_1, user = user, password = password);
+    MockClient|Error wrongPasswordClient = new (url = poolDB_1, user = user, password = "wrong");
+    test:assertTrue(wrongPasswordClient is Error, "Client with a wrong password was initialized");
+    check adminClient.close();
+}
+
+@test:Config {
+    groups: ["pool"]
+}
+@scan:Suppress {rules: [scan:HARD_CODED_SECRET], reason: "Deliberately wrong password for the test database"}
+function testLocalSharedPoolNotSharedWithWrongPassword() returns error? {
+    ConnectionPool pool = {maxOpenConnections: 2};
+    MockClient adminClient = check new (url = poolDB_1, user = user, password = password, connectionPool = pool);
+    MockClient|Error wrongPasswordClient = new (url = poolDB_1, user = user, password = "wrong",
+        connectionPool = pool);
+    test:assertTrue(wrongPasswordClient is Error, "Client with a wrong password was initialized");
+    check adminClient.close();
+}
+
+@test:Config {
+    groups: ["pool"]
+}
+function testLocalSharedPoolPerDatasourceClass() returns error? {
+    ConnectionPool pool = {maxOpenConnections: 1, connectionTimeout: 1};
+    MockClient driverClient1 = check new (url = poolDB_1, user = user, password = password, connectionPool = pool);
+    MockClient driverClient2 = check new (url = poolDB_1, user = user, password = password, connectionPool = pool);
+    MockClient datasourceClient = check new (url = poolDB_1, user = user, password = password,
+        datasourceName = datasourceName, connectionPool = pool);
+
+    stream<record {}, Error?> held = driverClient1->query(`VALUES 1`);
+    record {}|error sharedResult = driverClient2->queryRow(`VALUES 1`);
+    record {}|error separateResult = datasourceClient->queryRow(`VALUES 1`);
+    check held.close();
+
+    test:assertTrue(sharedResult is DatabaseError, "Clients with equal pool keys did not share the pool");
+    test:assertTrue(separateResult is record {}, "Clients with different data source classes shared the pool");
+
+    check datasourceClient.close();
+    check driverClient2.close();
+    check driverClient1.close();
+}
+
+@test:Config {
+    groups: ["pool"]
+}
+@scan:Suppress {rules: [scan:HARD_CODED_SECRET], reason: "Deliberately wrong password for the test database"}
+function testPoolClosedWhenConnectionVerificationFails() returns error? {
+    string poolName = "VerificationFailurePool";
+    ConnectionPool pool = {poolName, maxOpenConnections: 1, connectionTimeout: 0.25, initializationFailTimeout: -1};
+    MockClient|Error wrongPasswordClient = new (url = poolDB_1, user = user, password = "wrong",
+        connectionPool = pool);
+    test:assertTrue(wrongPasswordClient is Error, "Client with a wrong password was initialized");
+
+    int attempts = 0;
+    while hasLivePoolThread(poolName) && attempts < 20 {
+        runtime:sleep(0.1);
+        attempts += 1;
+    }
+    test:assertFalse(hasLivePoolThread(poolName), "The pool of the failed client is still running");
+}
+
+isolated function hasLivePoolThread(string poolName) returns boolean = @java:Method {
+    'class: "io.ballerina.stdlib.sql.testutils.TestUtils"
+} external;
 
 isolated function getReturnValue(stream<Result, error?> queryResult) returns int|error {
     record {|Result value;|}? data = check queryResult.next();
