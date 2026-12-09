@@ -45,6 +45,7 @@ import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.RowId;
 import java.sql.SQLException;
 import java.sql.SQLXML;
@@ -500,5 +501,18 @@ public abstract class AbstractResultParameterProcessor {
      */
     public boolean isSupportedTargetType(int sqlType, String sqlTypeName, Type type) {
         return Utils.isValidPrimitiveConstraint(sqlType, type);
+    }
+
+    /**
+     * Returns the type of the value of a result column that matches no field of an open record type.
+     * A connector overrides it to choose the default type of a column of a database-specific type.
+     *
+     * @param metaData the metadata of the result set
+     * @param columnIndex the index of the column
+     * @return the default type of the column
+     * @throws SQLException if the column metadata cannot be read
+     */
+    public Type getDefaultType(ResultSetMetaData metaData, int columnIndex) throws SQLException {
+        return Utils.getDefaultBallerinaType(metaData.getColumnType(columnIndex));
     }
 }

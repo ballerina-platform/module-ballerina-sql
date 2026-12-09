@@ -431,7 +431,7 @@ public class Utils {
             }
         }
         for (SQLColumnMetadata def : sqlColumnMetadata) {
-            columnDefs.add(generateColumnDefinition(def, streamConstraint, def.getColumnName(),
+            columnDefs.add(generateColumnDefinition(def, streamConstraint, def.getColumnName(), rsMetaData,
                     resultParameterProcessor));
         }
 
@@ -450,7 +450,7 @@ public class Utils {
                     String loggedColumnName = groupedColumnKey.toUpperCase(Locale.getDefault()) + "." +
                             columnMetadata.getColumnName();
                     innerRecordFields.add(generateColumnDefinition(columnMetadata, recordFieldType,
-                            loggedColumnName, resultParameterProcessor));
+                            loggedColumnName, rsMetaData, resultParameterProcessor));
                 }
                 columnDefs.add(new RecordColumnDefinition(groupedColDefs.getKey(), recordFieldType, innerRecordFields));
             }
@@ -461,8 +461,9 @@ public class Utils {
     private static PrimitiveTypeColumnDefinition generateColumnDefinition(SQLColumnMetadata metadata,
             StructureType streamConstraint,
             String logColumnName,
+            ResultSetMetaData rsMetaData,
             AbstractResultParameterProcessor resultParameterProcessor)
-            throws ApplicationError {
+            throws SQLException, ApplicationError {
         String ballerinaFieldName = null;
         Type ballerinaType = null;
         for (Map.Entry<String, Field> field : streamConstraint.getFields().entrySet()) {
@@ -490,7 +491,7 @@ public class Utils {
                 throw new FieldMismatchError("No mapping field found for SQL table column '" + logColumnName + "'"
                         + " in the record type '" + streamConstraint.getName() + "'");
             } else {
-                ballerinaType = getDefaultBallerinaType(metadata.getSqlType());
+                ballerinaType = resultParameterProcessor.getDefaultType(rsMetaData, metadata.getResultSetColIndex());
                 ballerinaFieldName = metadata.getColumnName();
             }
         }
@@ -683,7 +684,13 @@ public class Utils {
         return resultParameterProcessor.isSupportedTargetType(sqlType, sqlTypeName, type);
     }
 
-    private static Type getDefaultBallerinaType(int sqlType) {
+    /**
+     * Returns the default type of a result column of a JDBC type.
+     *
+     * @param sqlType the JDBC type
+     * @return the default type
+     */
+    public static Type getDefaultBallerinaType(int sqlType) {
         switch (sqlType) {
             case Types.ARRAY:
                 return TypeCreator.createArrayType(PredefinedTypes.TYPE_ANYDATA);
