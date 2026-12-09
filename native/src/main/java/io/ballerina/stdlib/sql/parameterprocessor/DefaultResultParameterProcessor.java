@@ -348,11 +348,11 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
                     resultIterator);
         } catch (ApplicationError applicationError) {
             BError errorValue = ErrorGenerator.getSQLApplicationError(applicationError);
-            return getErrorStream(streamConstraint, errorValue);
+            return getErrorStream(ValueCreator.createTypedescValue(streamConstraint), errorValue);
         } catch (SQLException sqlException) {
             BError errorValue = ErrorGenerator.getSQLDatabaseError(sqlException,
                     "Error while retrieving column definition from result set.");
-            return getErrorStream(streamConstraint, errorValue);
+            return getErrorStream(ValueCreator.createTypedescValue(streamConstraint), errorValue);
         }
     }
 
