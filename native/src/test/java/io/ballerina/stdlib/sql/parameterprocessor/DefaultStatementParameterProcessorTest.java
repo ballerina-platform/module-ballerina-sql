@@ -17,7 +17,11 @@
  */
 package io.ballerina.stdlib.sql.parameterprocessor;
 
+import io.ballerina.runtime.api.creators.TypeCreator;
+import io.ballerina.runtime.api.creators.ValueCreator;
 import io.ballerina.runtime.api.types.PredefinedTypes;
+import io.ballerina.runtime.api.types.TupleType;
+import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BString;
 import io.ballerina.stdlib.sql.TestUtils;
 import io.ballerina.stdlib.sql.exception.ApplicationError;
@@ -25,7 +29,10 @@ import org.testng.annotations.Test;
 
 import java.sql.SQLException;
 import java.sql.Struct;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.TimeZone;
 
 import static io.ballerina.runtime.api.utils.StringUtils.fromString;
 import static org.testng.Assert.assertEquals;
@@ -546,6 +553,28 @@ public class DefaultStatementParameterProcessorTest {
             assertEquals(struct.getAttributes()[0], false);
         } catch (Exception e) {
             fail("Exception received");
+        }
+    }
+
+    @Test
+    void getDateTimeValueArrayDataKeepsUtcFieldsInDaylightSavingGapTest() throws Exception {
+        TimeZone defaultZone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        try {
+            TupleType utcType = TypeCreator.createTupleType(
+                    List.of(PredefinedTypes.TYPE_INT, PredefinedTypes.TYPE_DECIMAL));
+            // 2021-03-14T02:30:00Z, a local time that does not exist in America/New_York.
+            BArray utc = ValueCreator.createTupleValue(utcType);
+            utc.add(0, 1615689000L);
+            utc.add(1, ValueCreator.createDecimalValue("0"));
+            BArray array = ValueCreator.createArrayValue(TypeCreator.createArrayType(utcType));
+            array.append(utc);
+
+            Object[] arrayData = (Object[]) new DefaultStatementParameterProcessor()
+                    .getDateTimeValueArrayData(array)[0];
+            assertEquals(arrayData[0], LocalDateTime.of(2021, 3, 14, 2, 30));
+        } finally {
+            TimeZone.setDefault(defaultZone);
         }
     }
 }

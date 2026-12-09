@@ -488,8 +488,8 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                     BArray dateTimeStruct = (BArray) innerValue;
                     Instant instant = TimeValueHandler.createZonedDateTimeFromUtc(dateTimeStruct).toInstant()
                             .truncatedTo(ChronoUnit.MILLIS);
-                    // The driver formats a Timestamp in the JVM zone, so its local fields carry the UTC fields.
-                    arrayData[i] = Timestamp.valueOf(LocalDateTime.ofInstant(instant, ZoneOffset.UTC));
+                    // A Timestamp would resolve the UTC fields in the JVM zone and shift daylight-saving gap times.
+                    arrayData[i] = LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
                 } else if (innerValue instanceof BMap) {
                     //this is mapped to time:Civil
                     BMap dateMap = (BMap) innerValue;
@@ -1202,12 +1202,12 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
     }
 
     private static Date toDate(BMap dateMap) {
-        int year = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_YEAR)));
-        int month = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_MONTH)));
-        int day = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_DAY)));
+        int year = Math.toIntExact(dateMap.getIntValue(
+                io.ballerina.stdlib.time.util.Constants.DATE_RECORD_YEAR_BSTRING));
+        int month = Math.toIntExact(dateMap.getIntValue(
+                io.ballerina.stdlib.time.util.Constants.DATE_RECORD_MONTH_BSTRING));
+        int day = Math.toIntExact(dateMap.getIntValue(
+                io.ballerina.stdlib.time.util.Constants.DATE_RECORD_DAY_BSTRING));
         return Date.valueOf(LocalDate.of(year, month, day));
     }
 
