@@ -166,6 +166,9 @@ public class ExecuteProcessor {
                 return ErrorGenerator.getSQLApplicationError(
                         "SQL Client is already closed, hence further operations are not allowed");
             }
+            if (paramSQLStrings.size() == 0) {
+                return ErrorGenerator.getSQLApplicationError("Parameter 'sqlQueries' cannot be empty array");
+            }
             Connection connection = null;
             PreparedStatement statement = null;
             String sqlQuery = null;
@@ -207,8 +210,9 @@ public class ExecuteProcessor {
                         statement.clearBatch();
                     }
                 }
-                // Execute leftover statements if count is not multiplier of batchSize
-                executeSingleBatch(statement, executionResults, processResultSet);
+                if (parameters.size() % batchSize != 0) {
+                    executeSingleBatch(statement, executionResults, processResultSet);
+                }
                 return ValueCreator.createArrayValue(executionResults.toArray(), TypeCreator.createArrayType(
                         TypeCreator.createRecordType(
                                 Constants.EXECUTION_RESULT_RECORD, ModuleUtils.getModule(), 0, false, 0)));
@@ -250,17 +254,18 @@ public class ExecuteProcessor {
         ResultSet resultSet = null;
         try {
             int[] counts = statement.executeBatch();
+            List<Object> generatedKeys = new ArrayList<>();
             if (processResultSet) {
                 resultSet = statement.getGeneratedKeys();
-            }
-            for (int count : counts) {
-                Object lastInsertedId = null;
-                Map<String, Object> resultField = new HashMap<>();
-                resultField.put(Constants.AFFECTED_ROW_COUNT_FIELD, count);
-                if (resultSet != null && resultSet.next()) {
-                    lastInsertedId = getGeneratedKeys(resultSet);
+                while (resultSet != null && resultSet.next()) {
+                    generatedKeys.add(getGeneratedKeys(resultSet));
                 }
-                resultField.put(Constants.LAST_INSERTED_ID_FIELD, lastInsertedId);
+            }
+            boolean keyPerStatement = generatedKeys.size() == counts.length;
+            for (int i = 0; i < counts.length; i++) {
+                Map<String, Object> resultField = new HashMap<>();
+                resultField.put(Constants.AFFECTED_ROW_COUNT_FIELD, counts[i]);
+                resultField.put(Constants.LAST_INSERTED_ID_FIELD, keyPerStatement ? generatedKeys.get(i) : null);
                 executionResults.add(ValueCreator.createRecordValue(ModuleUtils.getModule(),
                         Constants.EXECUTION_RESULT_RECORD, resultField));
             }

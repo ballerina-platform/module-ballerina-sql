@@ -96,6 +96,52 @@ function batchInsertIntoDataTableFailure3() {
     test:assertTrue(result is ApplicationError);
 }
 
+@test:Config {
+    groups: ["batch-execute"]
+}
+function batchExecuteEmptyArray() returns error? {
+    ExecutionResult[]|error result = batchExecuteQueryMockClient([]);
+    test:assertTrue(result is ApplicationError, "ApplicationError expected.");
+
+    MockClient dbClient = check new (url = batchExecuteDB, user = user, password = password);
+    ExecutionResult[]|Error nativeResult = nativeBatchExecute(dbClient, []);
+    check dbClient.close();
+    if nativeResult is ApplicationError {
+        test:assertTrue(nativeResult.message().includes("empty"), nativeResult.message());
+    } else {
+        test:assertFail("ApplicationError expected.");
+    }
+}
+
+@test:Config {
+    groups: ["batch-execute"]
+}
+function batchInsertExactMultipleOfChunkSize() returns error? {
+    ParameterizedQuery[] sqlQueries = from int i in 0 ..< 2000
+        select `INSERT INTO ChunkTable (int_type) VALUES (${i})`;
+    ExecutionResult[] results = check batchExecuteQueryMockClient(sqlQueries);
+    test:assertEquals(results.length(), 2000);
+    foreach ExecutionResult result in results {
+        test:assertEquals(result.affectedRowCount, 1);
+        test:assertTrue(result.lastInsertId is int, "Last insert id expected.");
+    }
+}
+
+@test:Config {
+    groups: ["batch-execute"]
+}
+function batchInsertWithKeyCountMismatch() returns error? {
+    ParameterizedQuery[] sqlQueries = from int grp in [0, 1]
+        select `INSERT INTO KeyTable (int_type) SELECT int_type FROM KeySourceTable WHERE grp = ${grp}`;
+    ExecutionResult[] results = check batchExecuteQueryMockClient(sqlQueries);
+    test:assertEquals(results.length(), 2);
+    test:assertEquals(results[0].affectedRowCount, 0);
+    test:assertEquals(results[1].affectedRowCount, 1);
+    foreach ExecutionResult result in results {
+        test:assertEquals(result.lastInsertId, ());
+    }
+}
+
 isolated function validateBatchExecutionResult(ExecutionResult[] results, int[] rowCount, int[] lastId) {
     test:assertEquals(results.length(), rowCount.length());
 
