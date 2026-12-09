@@ -15,6 +15,7 @@
 // under the License.
 
 import ballerina/io;
+import ballerina/jballerina.java;
 import ballerina/test;
 import ballerina/time;
 
@@ -1732,4 +1733,72 @@ isolated function validateDateTimeTypesTableRecordResult(record {}? returnData) 
         test:assertEquals(returnData["ROW_ID"], 1);
         test:assertTrue(returnData["DATE_TYPE"].toString().startsWith("2017-02-03"));
     }
+}
+
+type Date record {|
+    int year;
+    int month;
+    int day;
+|};
+
+@test:Config {
+    groups: ["query", "query-row"]
+}
+function queryRowUserRecordNamedDate() returns error? {
+    MockClient dbClient = check getMockClient(queryRowDb);
+    Date|Error result = dbClient->queryRow(`SELECT 2017 AS year, 2 AS month, 3 AS day FROM DateTimeTypes
+        WHERE row_id = 1`);
+    check dbClient.close();
+    test:assertEquals(result, {year: 2017, month: 2, day: 3});
+}
+
+@test:Config {
+    groups: ["query", "query-row"]
+}
+function bindUserRecordNamedDate() returns error? {
+    MockClient dbClient = check getMockClient(queryRowDb);
+    Date date = {year: 2017, month: 2, day: 3};
+    int|Error result = dbClient->queryRow(`SELECT row_id FROM DateTimeTypes WHERE date_type = ${date}`);
+    check dbClient.close();
+    test:assertTrue(result is DataError, "A user record named Date must not be bound as a date.");
+}
+
+@test:Config {
+    groups: ["query", "query-row"]
+}
+function queryRowZonedValuesIntoInt() returns error? {
+    MockClient dbClient = check getMockClient(queryRowDb);
+    int timestampMillis = check dbClient->queryRow(`SELECT timestamp_tz_type FROM DateTimeTypes WHERE row_id = 1`);
+    int timeMillis = check dbClient->queryRow(`SELECT time_tz_type FROM DateTimeTypes WHERE row_id = 1`);
+    check dbClient.close();
+    time:Utc instant = check time:utcFromString("2008-08-08T12:08:08Z");
+    test:assertEquals(timestampMillis, instant[0] * 1000);
+    // 20:08:08-08:00 on 1970-01-01 is 1970-01-02T04:08:08Z.
+    test:assertEquals(timeMillis, ((24 + 4) * 3600 + 8 * 60 + 8) * 1000);
+}
+
+type BigIntAsDecimal record {|
+    decimal bigint_type;
+|};
+
+isolated function queryRowWithExtendedConversion(MockClient dbClient, ParameterizedQuery sqlQuery,
+        typedesc<anydata> returnType = <>) returns returnType|Error = @java:Method {
+    'class: "io.ballerina.stdlib.sql.testutils.TestUtils",
+    name: "nativeQueryRowWithExtendedConversion"
+} external;
+
+@test:Config {
+    groups: ["query", "query-row"]
+}
+function queryRowWithConnectorTargetType() returns error? {
+    MockClient dbClient = check getMockClient(queryRowDb);
+    decimal value = check queryRowWithExtendedConversion(dbClient,
+        `SELECT bigint_type FROM NumericTypes WHERE id = 1`);
+    BigIntAsDecimal row = check queryRowWithExtendedConversion(dbClient,
+        `SELECT bigint_type FROM NumericTypes WHERE id = 1`);
+    decimal|Error defaultResult = dbClient->queryRow(`SELECT bigint_type FROM NumericTypes WHERE id = 1`);
+    check dbClient.close();
+    test:assertEquals(value, 9223372036854774807d);
+    test:assertEquals(row.bigint_type, 9223372036854774807d);
+    test:assertTrue(defaultResult is TypeMismatchError);
 }

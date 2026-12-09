@@ -23,6 +23,7 @@ import io.ballerina.runtime.api.creators.TypeCreator;
 import io.ballerina.runtime.api.creators.ValueCreator;
 import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.StructureType;
+import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BObject;
@@ -137,11 +138,11 @@ public class CallProcessor {
                     resultSet = statement.getResultSet();
                     if (recordTypes.size() == 0) {
                         streamConstraint = getDefaultStreamConstraint();
-                        columnDefinitions = getColumnDefinitions(resultSet, streamConstraint);
+                        columnDefinitions = getColumnDefinitions(resultSet, streamConstraint, resultParameterProcessor);
                     } else {
                         streamConstraint = (StructureType) TypeUtils.getReferredType(
                                 ((BTypedesc) recordDescriptions[0]).getDescribingType());
-                        columnDefinitions = getColumnDefinitions(resultSet, streamConstraint);
+                        columnDefinitions = getColumnDefinitions(resultSet, streamConstraint, resultParameterProcessor);
                         resultSetCount++;
                     }
                     BStream streamValue = ValueCreator.createStreamValue(TypeCreator.createStreamType(streamConstraint,
@@ -250,7 +251,11 @@ public class CallProcessor {
     private static int getOutParameterType(BObject typedValue,
                                            AbstractStatementParameterProcessor statementParameterProcessor)
             throws ApplicationError, SQLException {
-        String sqlType = TypeUtils.getType(typedValue).getName();
+        Type parameterType = TypeUtils.getType(typedValue);
+        if (!Utils.isSqlModuleType(parameterType)) {
+            return statementParameterProcessor.getCustomOutParameterType(typedValue);
+        }
+        String sqlType = parameterType.getName();
         int sqlTypeValue;
         switch (sqlType) {
             case Constants.OutParameterTypes.VARCHAR:

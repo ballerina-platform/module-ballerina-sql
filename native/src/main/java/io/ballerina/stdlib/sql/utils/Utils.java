@@ -49,6 +49,7 @@ import io.ballerina.stdlib.sql.exception.DataError;
 import io.ballerina.stdlib.sql.exception.FieldMismatchError;
 import io.ballerina.stdlib.sql.exception.TypeMismatchError;
 import io.ballerina.stdlib.sql.parameterprocessor.AbstractResultParameterProcessor;
+import io.ballerina.stdlib.sql.parameterprocessor.DefaultResultParameterProcessor;
 import io.ballerina.stdlib.time.util.TimeValueHandler;
 
 import java.io.BufferedReader;
@@ -300,7 +301,8 @@ public class Utils {
         }
     }
 
-    private static Type validFieldConstraint(int sqlType, Type type) {
+    private static Type validFieldConstraint(int sqlType, String sqlTypeName, Type type,
+                                             AbstractResultParameterProcessor resultParameterProcessor) {
         if (type.getTag() == TypeTags.UNION_TAG && type instanceof UnionType) {
             if (isEnumType(type)) {
                 return type;
@@ -310,12 +312,12 @@ public class Utils {
             for (Type memberType : bUnionType.getMemberTypes()) {
                 Type referredType = TypeUtils.getReferredType(memberType);
                 // In case if the member type is another union type, check recursively.
-                if (isValidFieldConstraint(sqlType, referredType)) {
+                if (isValidFieldConstraint(sqlType, sqlTypeName, referredType, resultParameterProcessor)) {
                     return referredType;
                 }
             }
         } else {
-            if (isValidPrimitiveConstraint(sqlType, type)) {
+            if (resultParameterProcessor.isSupportedTargetType(sqlType, sqlTypeName, type)) {
                 return type;
             }
         }
@@ -325,18 +327,53 @@ public class Utils {
 
     public static PrimitiveTypeColumnDefinition getColumnDefinition(ResultSet resultSet, int columnIndex, Type type)
             throws SQLException, ApplicationError {
+        return getColumnDefinition(resultSet, columnIndex, type, DefaultResultParameterProcessor.getInstance());
+    }
+
+    /**
+     * Returns the definition of a result column read into a non-record target type.
+     *
+     * @param resultSet the result set
+     * @param columnIndex the index of the column
+     * @param type the target type
+     * @param resultParameterProcessor the processor whose accepted target types are checked
+     * @return the column definition
+     * @throws SQLException if the column metadata cannot be read
+     * @throws ApplicationError if the target type is not accepted for the column's JDBC type
+     */
+    public static PrimitiveTypeColumnDefinition getColumnDefinition(
+            ResultSet resultSet, int columnIndex, Type type, AbstractResultParameterProcessor resultParameterProcessor)
+            throws SQLException, ApplicationError {
         type = TypeUtils.getReferredType(type);
         ResultSetMetaData rsMetaData = resultSet.getMetaData();
         String columnName = rsMetaData.getColumnLabel(columnIndex);
         int sqlType = rsMetaData.getColumnType(columnIndex);
         String sqlTypeName = rsMetaData.getColumnTypeName(columnIndex);
         boolean isNullable = rsMetaData.isNullable(columnIndex) != ResultSetMetaData.columnNoNulls;
-        Utils.validatedInvalidFieldAssignment(sqlType, type, sqlTypeName);
+        if (!isValidFieldConstraint(sqlType, sqlTypeName, type, resultParameterProcessor)) {
+            throw new TypeMismatchError(sqlTypeName, type.getName());
+        }
         return new PrimitiveTypeColumnDefinition(columnName, sqlType, sqlTypeName, isNullable, 1, columnName, type);
     }
 
     public static List<ColumnDefinition> getColumnDefinitions(ResultSet resultSet, StructureType streamConstraint)
             throws SQLException, ApplicationError {
+        return getColumnDefinitions(resultSet, streamConstraint, DefaultResultParameterProcessor.getInstance());
+    }
+
+    /**
+     * Returns the definitions of the result columns mapped to the fields of a record type.
+     *
+     * @param resultSet the result set
+     * @param streamConstraint the target record type
+     * @param resultParameterProcessor the processor whose accepted target types are checked
+     * @return the column definitions
+     * @throws SQLException if the column metadata cannot be read
+     * @throws ApplicationError if a column cannot be mapped to the record type
+     */
+    public static List<ColumnDefinition> getColumnDefinitions(
+            ResultSet resultSet, StructureType streamConstraint,
+            AbstractResultParameterProcessor resultParameterProcessor) throws SQLException, ApplicationError {
 
         List<ColumnDefinition> columnDefs = new ArrayList<>();
         List<SQLColumnMetadata> sqlColumnMetadata = new ArrayList<>();
@@ -394,7 +431,8 @@ public class Utils {
             }
         }
         for (SQLColumnMetadata def : sqlColumnMetadata) {
-            columnDefs.add(generateColumnDefinition(def, streamConstraint, def.getColumnName()));
+            columnDefs.add(generateColumnDefinition(def, streamConstraint, def.getColumnName(), rsMetaData,
+                    resultParameterProcessor));
         }
 
         for (Map.Entry<String, List<SQLColumnMetadata>> groupedColDefs : groupedSQLColumnDefs.entrySet()) {
@@ -411,8 +449,8 @@ public class Utils {
                 for (SQLColumnMetadata columnMetadata : groupedColDefs.getValue()) {
                     String loggedColumnName = groupedColumnKey.toUpperCase(Locale.getDefault()) + "." +
                             columnMetadata.getColumnName();
-                    innerRecordFields.add(
-                            generateColumnDefinition(columnMetadata, recordFieldType, loggedColumnName));
+                    innerRecordFields.add(generateColumnDefinition(columnMetadata, recordFieldType,
+                            loggedColumnName, rsMetaData, resultParameterProcessor));
                 }
                 columnDefs.add(new RecordColumnDefinition(groupedColDefs.getKey(), recordFieldType, innerRecordFields));
             }
@@ -422,8 +460,10 @@ public class Utils {
 
     private static PrimitiveTypeColumnDefinition generateColumnDefinition(SQLColumnMetadata metadata,
             StructureType streamConstraint,
-            String logColumnName)
-            throws ApplicationError {
+            String logColumnName,
+            ResultSetMetaData rsMetaData,
+            AbstractResultParameterProcessor resultParameterProcessor)
+            throws SQLException, ApplicationError {
         String ballerinaFieldName = null;
         Type ballerinaType = null;
         for (Map.Entry<String, Field> field : streamConstraint.getFields().entrySet()) {
@@ -436,7 +476,8 @@ public class Utils {
             if (fieldName.equalsIgnoreCase(metadata.getColumnName())) {
                 ballerinaFieldName = field.getKey();
                 Type fieldType = TypeUtils.getReferredType(field.getValue().getFieldType());
-                ballerinaType = validFieldConstraint(metadata.getSqlType(), fieldType);
+                ballerinaType = validFieldConstraint(metadata.getSqlType(), metadata.getSqlName(), fieldType,
+                        resultParameterProcessor);
                 if (ballerinaType == null) {
                     throw new TypeMismatchError("The field '" + field.getKey() + "' of type " +
                             field.getValue().getFieldType().getName() + " cannot be mapped to the column '" +
@@ -450,7 +491,7 @@ public class Utils {
                 throw new FieldMismatchError("No mapping field found for SQL table column '" + logColumnName + "'"
                         + " in the record type '" + streamConstraint.getName() + "'");
             } else {
-                ballerinaType = getDefaultBallerinaType(metadata.getSqlType());
+                ballerinaType = resultParameterProcessor.getDefaultType(rsMetaData, metadata.getResultSetColIndex());
                 ballerinaFieldName = metadata.getColumnName();
             }
         }
@@ -620,6 +661,11 @@ public class Utils {
     }
 
     private static boolean isValidFieldConstraint(int sqlType, Type type) {
+        return isValidFieldConstraint(sqlType, null, type, DefaultResultParameterProcessor.getInstance());
+    }
+
+    private static boolean isValidFieldConstraint(int sqlType, String sqlTypeName, Type type,
+                                                  AbstractResultParameterProcessor resultParameterProcessor) {
         if (type.getTag() == TypeTags.UNION_TAG && type instanceof UnionType) {
             if (isEnumType(type)) {
                 return true;
@@ -628,17 +674,23 @@ public class Utils {
             UnionType bUnionType = (UnionType) type;
             for (Type memberType : bUnionType.getMemberTypes()) {
                 // In case if the member type is another union type, check recursively.
-                if (isValidFieldConstraint(sqlType, memberType)) {
+                if (isValidFieldConstraint(sqlType, sqlTypeName, memberType, resultParameterProcessor)) {
                     return true;
                 }
             }
             return false;
         }
 
-        return isValidPrimitiveConstraint(sqlType, type);
+        return resultParameterProcessor.isSupportedTargetType(sqlType, sqlTypeName, type);
     }
 
-    private static Type getDefaultBallerinaType(int sqlType) {
+    /**
+     * Returns the default type of a result column of a JDBC type.
+     *
+     * @param sqlType the JDBC type
+     * @return the default type
+     */
+    public static Type getDefaultBallerinaType(int sqlType) {
         switch (sqlType) {
             case Types.ARRAY:
                 return TypeCreator.createArrayType(PredefinedTypes.TYPE_ANYDATA);
@@ -687,7 +739,14 @@ public class Utils {
         }
     }
 
-    private static boolean isValidPrimitiveConstraint(int sqlType, Type type) {
+    /**
+     * Returns whether the default result conversion accepts a target type for a JDBC type.
+     *
+     * @param sqlType the JDBC type
+     * @param type the target type, other than a union type
+     * @return true if the target type is accepted
+     */
+    public static boolean isValidPrimitiveConstraint(int sqlType, Type type) {
         int tag = type.getTag();
         switch (sqlType) {
             case Types.ARRAY:
@@ -743,9 +802,8 @@ public class Utils {
             case Types.VARBINARY:
             case Types.LONGVARBINARY:
             case Types.ROWID:
-                if (tag == TypeTags.ARRAY_TAG) {
-                    int elementTypeTag = ((ArrayType) type).getElementType().getTag();
-                    return elementTypeTag == TypeTags.BYTE_TAG;
+                if (type instanceof ArrayType arrayType) {
+                    return arrayType.getElementType().getTag() == TypeTags.BYTE_TAG;
                 }
                 return tag == TypeTags.STRING_TAG || tag == TypeTags.BYTE_ARRAY_TAG;
             case Types.REF:
@@ -758,8 +816,8 @@ public class Utils {
                 // those types to resolve the result.
                 return tag == TypeTags.ANY_TAG ||
                         tag == TypeTags.ANYDATA_TAG ||
-                        (tag == TypeTags.ARRAY_TAG &&
-                                ((ArrayType) type).getElementType().getTag() == TypeTags.BYTE_TAG)
+                        (type instanceof ArrayType arrayType &&
+                                arrayType.getElementType().getTag() == TypeTags.BYTE_TAG)
                         ||
                         tag == TypeTags.STRING_TAG ||
                         tag == TypeTags.INT_TAG ||
@@ -1330,7 +1388,37 @@ public class Utils {
     }
 
     public static boolean isSupportedRecordType(Type ballerinaType) {
-        return KNOWN_RECORD_TYPES.contains(getBTypeName(ballerinaType));
+        return KNOWN_RECORD_TYPES.contains(ballerinaType.getName()) && isTimeModuleType(ballerinaType);
+    }
+
+    /**
+     * Returns whether a type is the given record type of the `ballerina/time` module.
+     *
+     * @param ballerinaType the type
+     * @param recordName the name of the `time` record type, such as `Date`
+     * @return true if the type is that `time` record type
+     */
+    public static boolean isTimeRecordType(Type ballerinaType, String recordName) {
+        return recordName.equals(ballerinaType.getName()) && isTimeModuleType(ballerinaType);
+    }
+
+    /**
+     * Returns whether a type is defined in this module, such as a typed value or an OUT parameter class.
+     *
+     * @param ballerinaType the type
+     * @return true if the type is defined in the `ballerina/sql` module
+     */
+    public static boolean isSqlModuleType(Type ballerinaType) {
+        return isSameModule(ballerinaType.getPackage(), ModuleUtils.getModule());
+    }
+
+    private static boolean isTimeModuleType(Type ballerinaType) {
+        return isSameModule(ballerinaType.getPackage(), io.ballerina.stdlib.time.util.ModuleUtils.getModule());
+    }
+
+    private static boolean isSameModule(Module module, Module expected) {
+        return module != null && expected != null && expected.getOrg().equals(module.getOrg())
+                && expected.getName().equals(module.getName());
     }
 
     public static boolean isEnumType(Type ballerinaType) {

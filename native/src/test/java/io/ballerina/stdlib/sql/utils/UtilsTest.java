@@ -18,11 +18,19 @@
 
 package io.ballerina.stdlib.sql.utils;
 
+import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.StructureType;
+import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.stdlib.sql.TestUtils;
+import io.ballerina.stdlib.sql.parameterprocessor.DefaultResultParameterProcessor;
 import org.testng.annotations.Test;
 
+import java.lang.reflect.Proxy;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -55,5 +63,55 @@ public class UtilsTest {
         list.add(columnDefinition2);
         StructureType structureType = Utils.getDefaultRecordType(list);
         assertEquals(structureType.getFlags(), 0);
+    }
+
+    @Test
+    void getDefaultTypeOverrideTest() throws Exception {
+        ResultSet resultSet = getBitColumnResultSet(5);
+        StructureType openRecord = Utils.getDefaultStreamConstraint();
+
+        List<ColumnDefinition> defaults = Utils.getColumnDefinitions(resultSet, openRecord);
+        assertEquals(defaults.get(0).getBallerinaType(), PredefinedTypes.TYPE_BOOLEAN);
+
+        List<ColumnDefinition> overridden = Utils.getColumnDefinitions(resultSet, openRecord,
+                new BitStringResultParameterProcessor());
+        assertEquals(overridden.get(0).getBallerinaFieldName(), "bits");
+        assertEquals(overridden.get(0).getBallerinaType(), PredefinedTypes.TYPE_STRING);
+
+        List<ColumnDefinition> singleBit = Utils.getColumnDefinitions(getBitColumnResultSet(1), openRecord,
+                new BitStringResultParameterProcessor());
+        assertEquals(singleBit.get(0).getBallerinaType(), PredefinedTypes.TYPE_BOOLEAN);
+    }
+
+    private static ResultSet getBitColumnResultSet(int precision) {
+        ResultSetMetaData metaData = (ResultSetMetaData) Proxy.newProxyInstance(
+                UtilsTest.class.getClassLoader(), new Class<?>[]{ResultSetMetaData.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getColumnCount" -> 1;
+                    case "getColumnType" -> Types.BIT;
+                    case "getColumnTypeName" -> "bit";
+                    case "getColumnLabel", "getColumnName" -> "bits";
+                    case "getPrecision" -> precision;
+                    case "isNullable" -> ResultSetMetaData.columnNullable;
+                    case "getTableName" -> "flags";
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        return (ResultSet) Proxy.newProxyInstance(UtilsTest.class.getClassLoader(), new Class<?>[]{ResultSet.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("getMetaData")) {
+                        return metaData;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static class BitStringResultParameterProcessor extends DefaultResultParameterProcessor {
+        @Override
+        public Type getDefaultType(ResultSetMetaData metaData, int columnIndex) throws SQLException {
+            if (metaData.getColumnType(columnIndex) == Types.BIT && metaData.getPrecision(columnIndex) > 1) {
+                return PredefinedTypes.TYPE_STRING;
+            }
+            return super.getDefaultType(metaData, columnIndex);
+        }
     }
 }
