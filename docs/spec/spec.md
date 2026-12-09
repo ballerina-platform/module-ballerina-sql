@@ -933,7 +933,7 @@ Result mapping converts a row of a result set to a value of the target type: eac
     | `ARRAY` | an array, as in [§7.6](#76-column-conversion) rule 3 |
     | `STRUCT`, `REF` | `record {}` |
     | `SQLXML` | `xml` |
-    | any other JDBC type | `string` |
+    | any other JDBC type | `anydata`, whose value is the string the driver returns for the value ([§7.6](#76-column-conversion)) |
 
 ### 7.8. Errors
 
