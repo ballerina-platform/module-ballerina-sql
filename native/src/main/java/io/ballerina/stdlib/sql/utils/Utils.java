@@ -60,6 +60,7 @@ import java.sql.CallableStatement;
 import java.sql.Clob;
 import java.sql.Connection;
 import java.sql.Date;
+import java.sql.JDBCType;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -300,20 +301,12 @@ public class Utils {
         }
     }
 
-    private static Type validFieldConstraint(int sqlType, Type type) {
-        if (type.getTag() == TypeTags.UNION_TAG && type instanceof UnionType) {
+    private static Type validFieldConstraint(int sqlType, Type type) throws TypeMismatchError {
+        if (type.getTag() == TypeTags.UNION_TAG && type instanceof UnionType unionType) {
             if (isEnumType(type)) {
                 return type;
             }
-
-            UnionType bUnionType = (UnionType) type;
-            for (Type memberType : bUnionType.getMemberTypes()) {
-                Type referredType = TypeUtils.getReferredType(memberType);
-                // In case if the member type is another union type, check recursively.
-                if (isValidFieldConstraint(sqlType, referredType)) {
-                    return referredType;
-                }
-            }
+            return selectUnionMemberType(sqlType, unionType);
         } else {
             if (isValidPrimitiveConstraint(sqlType, type)) {
                 return type;
@@ -616,6 +609,80 @@ public class Utils {
                 }
                 return resultParameterProcessor.processCustomTypeFromResultSet(resultSet, columnIndex,
                         columnDefinition);
+        }
+    }
+
+    /**
+     * Selects the member of a union type that a value of the given SQL type is converted to.
+     *
+     * @param sqlType   the JDBC type of the value
+     * @param unionType the union target type
+     * @return the selected member type, or `null` if no member accepts the SQL type
+     * @throws TypeMismatchError if several members accept the SQL type and none is its default type
+     */
+    public static Type selectUnionMemberType(int sqlType, UnionType unionType) throws TypeMismatchError {
+        List<Type> acceptedTypes = new ArrayList<>();
+        for (Type memberType : getNonNilMemberTypes(unionType)) {
+            if (isDefaultBallerinaType(sqlType, memberType)) {
+                return memberType;
+            }
+            if ((memberType.getTag() == TypeTags.UNION_TAG && isEnumType(memberType))
+                    || isValidPrimitiveConstraint(sqlType, memberType)) {
+                acceptedTypes.add(memberType);
+            }
+        }
+        if (acceptedTypes.isEmpty()) {
+            return null;
+        }
+        if (acceptedTypes.size() > 1) {
+            throw new TypeMismatchError(String.format("The SQL type '%s' cannot be mapped to the union type '%s': " +
+                    "several of its members accept it and none is the default type '%s'.",
+                    getSqlTypeName(sqlType), unionType, getDefaultBallerinaType(sqlType)));
+        }
+        return acceptedTypes.get(0);
+    }
+
+    /**
+     * Returns the member types of a union type other than `()`, with nested union types flattened.
+     *
+     * @param unionType the union type
+     * @return the member types, with type references resolved
+     */
+    public static List<Type> getNonNilMemberTypes(UnionType unionType) {
+        List<Type> memberTypes = new ArrayList<>();
+        for (Type memberType : unionType.getMemberTypes()) {
+            Type referredType = TypeUtils.getReferredType(memberType);
+            if (referredType.getTag() == TypeTags.NULL_TAG) {
+                continue;
+            }
+            if (referredType.getTag() == TypeTags.UNION_TAG && referredType instanceof UnionType nestedUnion
+                    && !isEnumType(referredType)) {
+                memberTypes.addAll(getNonNilMemberTypes(nestedUnion));
+            } else {
+                memberTypes.add(referredType);
+            }
+        }
+        return memberTypes;
+    }
+
+    private static boolean isDefaultBallerinaType(int sqlType, Type type) {
+        Type defaultType = getDefaultBallerinaType(sqlType);
+        switch (defaultType.getTag()) {
+            case TypeTags.ARRAY_TAG:
+                return type.getTag() == TypeTags.ARRAY_TAG && ((ArrayType) type).getElementType().getTag()
+                        == ((ArrayType) defaultType).getElementType().getTag();
+            case TypeTags.RECORD_TYPE_TAG:
+                return false;
+            default:
+                return type.getTag() == defaultType.getTag();
+        }
+    }
+
+    private static String getSqlTypeName(int sqlType) {
+        try {
+            return JDBCType.valueOf(sqlType).getName();
+        } catch (IllegalArgumentException e) {
+            return String.valueOf(sqlType);
         }
     }
 

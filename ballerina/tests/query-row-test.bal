@@ -1016,11 +1016,7 @@ function queryRowUnion2() returns error? {
     ParameterizedQuery sqlQuery = `SELECT COUNT(*) FROM DataTable`;
     record {}|int count = check dbClient->queryRow(sqlQuery);
     check dbClient.close();
-
-    record {} expectedRecord = {
-        "C1": 3
-    };
-    test:assertEquals(count, expectedRecord);
+    test:assertEquals(count, 3);
 }
 
 @test:Config {
