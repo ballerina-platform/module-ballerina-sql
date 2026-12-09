@@ -841,3 +841,146 @@ isolated function validateResult(ExecutionResult result, int rowCount, int? last
         }
     }
 }
+
+type IntBindingRecord record {|
+    int? smallint_type;
+    int? int_type;
+    int?[]? smallint_array;
+    int?[]? int_array;
+    int?[]? bigint_array;
+|};
+
+type DecimalBindingRecord record {|
+    decimal? numeric_type;
+    decimal? decimal_type;
+    decimal?[]? numeric_array;
+    decimal?[]? decimal_array;
+|};
+
+@test:Config {
+    groups: ["execute", "execute-params"]
+}
+function insertIntArraysWithoutNarrowing() returns error? {
+    int rowId = 1;
+    SmallIntValue smallIntType = new (-32768);
+    IntegerValue intType = new (2147483647);
+    SmallIntArrayValue smallIntArray = new ([32767, -32768, ()]);
+    IntegerArrayValue intArray = new ([100000, 2147483647, -2147483648]);
+    BigIntArrayValue bigIntArray = new ([1099511627776, int:MAX_VALUE, int:MIN_VALUE]);
+    ParameterizedQuery sqlQuery = `INSERT INTO NumericBindingTypes (row_id, smallint_type, int_type, smallint_array,
+        int_array, bigint_array) VALUES (${rowId}, ${smallIntType}, ${intType}, ${smallIntArray}, ${intArray},
+        ${bigIntArray})`;
+    validateResult(check executeQueryMockClient(sqlQuery), 1);
+
+    MockClient dbClient = check new (url = executeParamsDb, user = user, password = password);
+    IntBindingRecord result = check dbClient->queryRow(`SELECT smallint_type, int_type, smallint_array, int_array,
+        bigint_array FROM NumericBindingTypes WHERE row_id = ${rowId}`);
+    check dbClient.close();
+    IntBindingRecord expected = {
+        smallint_type: -32768,
+        int_type: 2147483647,
+        smallint_array: [32767, -32768, ()],
+        int_array: [100000, 2147483647, -2147483648],
+        bigint_array: [1099511627776, int:MAX_VALUE, int:MIN_VALUE]
+    };
+    test:assertEquals(result, expected);
+}
+
+@test:Config {
+    groups: ["execute", "execute-params"]
+}
+function insertPlainIntArrayWithoutNarrowing() returns error? {
+    int rowId = 2;
+    int?[] intArray = [100000, (), -2147483648];
+    ParameterizedQuery sqlQuery = `INSERT INTO NumericBindingTypes (row_id, int_array) VALUES (${rowId}, ${intArray})`;
+    validateResult(check executeQueryMockClient(sqlQuery), 1);
+
+    MockClient dbClient = check new (url = executeParamsDb, user = user, password = password);
+    int?[] result = check dbClient->queryRow(`SELECT int_array FROM NumericBindingTypes WHERE row_id = ${rowId}`);
+    check dbClient.close();
+    test:assertEquals(result, intArray);
+}
+
+@test:Config {
+    groups: ["execute", "execute-params"]
+}
+function insertOutOfRangeIntegerValues() returns error? {
+    int rowId = 3;
+    Value[] outOfRangeValues = [
+        new SmallIntValue(32768),
+        new SmallIntValue(-32769),
+        new IntegerValue(2147483648),
+        new IntegerValue(-2147483649)
+    ];
+    foreach Value value in outOfRangeValues {
+        ExecutionResult|error result = executeQueryMockClient(
+                `INSERT INTO NumericBindingTypes (row_id, int_type) VALUES (${rowId}, ${value})`);
+        if result is DataError {
+            test:assertTrue(result.message().includes("out of range"), result.message());
+        } else {
+            test:assertFail("Expected sql:DataError, found " + (result is error ? result.message() : "success"));
+        }
+    }
+    Value[] outOfRangeArrays = [
+        new SmallIntArrayValue([1, 40000]),
+        new IntegerArrayValue([(), 4294967297])
+    ];
+    foreach Value value in outOfRangeArrays {
+        ExecutionResult|error result = executeQueryMockClient(
+                `INSERT INTO NumericBindingTypes (row_id, bigint_array) VALUES (${rowId}, ${value})`);
+        if result is DataError {
+            test:assertTrue(result.message().includes("out of range"), result.message());
+        } else {
+            test:assertFail("Expected sql:DataError, found " + (result is error ? result.message() : "success"));
+        }
+    }
+}
+
+@test:Config {
+    groups: ["execute", "execute-params"]
+}
+function insertExactNumericValues() returns error? {
+    int rowId = 4;
+    int largeInt = 1234567890123456789;
+    decimal largeDecimal = 1234567890123456789.0123456789;
+    NumericValue numericType = new (largeInt);
+    DecimalValue decimalType = new (largeDecimal);
+    NumericArrayValue numericArray = new (<int?[]>[largeInt, (), -9223372036854775807]);
+    DecimalArrayValue decimalArray = new (<int?[]>[largeInt, ()]);
+    ParameterizedQuery sqlQuery = `INSERT INTO NumericBindingTypes (row_id, numeric_type, decimal_type, numeric_array,
+        decimal_array) VALUES (${rowId}, ${numericType}, ${decimalType}, ${numericArray}, ${decimalArray})`;
+    validateResult(check executeQueryMockClient(sqlQuery), 1);
+
+    MockClient dbClient = check new (url = executeParamsDb, user = user, password = password);
+    DecimalBindingRecord result = check dbClient->queryRow(`SELECT numeric_type, decimal_type, numeric_array,
+        decimal_array FROM NumericBindingTypes WHERE row_id = ${rowId}`);
+    check dbClient.close();
+    DecimalBindingRecord expected = {
+        numeric_type: 1234567890123456789,
+        decimal_type: largeDecimal,
+        numeric_array: [1234567890123456789, (), -9223372036854775807],
+        decimal_array: [1234567890123456789, ()]
+    };
+    test:assertEquals(result, expected);
+}
+
+@test:Config {
+    groups: ["execute", "execute-params"]
+}
+function insertNonFiniteFloatAsNumericValue() returns error? {
+    int rowId = 6;
+    ParameterizedQuery[] queries = [
+        `INSERT INTO NumericBindingTypes (row_id, numeric_type) VALUES (${rowId}, ${new NumericValue(float:NaN)})`,
+        `INSERT INTO NumericBindingTypes (row_id, numeric_type) VALUES (${rowId}, ${new NumericValue(float:Infinity)})`,
+        `INSERT INTO NumericBindingTypes (row_id, numeric_array)
+            VALUES (${rowId}, ${new NumericArrayValue(<float?[]>[1.0, -float:Infinity])})`
+    ];
+    foreach ParameterizedQuery query in queries {
+        ExecutionResult|error result = executeQueryMockClient(query);
+        if result is DataError {
+            test:assertTrue(result.message().includes("NaN or infinite"), result.message());
+        } else {
+            test:assertFail("Expected sql:DataError, found " + (result is error ? result.message() : "success"));
+        }
+    }
+}
