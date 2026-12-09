@@ -41,10 +41,12 @@ import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_211;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_212;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_213;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_214;
+import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_215;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_221;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_222;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_223;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_231;
+import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_232;
 
 /**
  * Utils method for Compiler plugin.
@@ -250,7 +252,15 @@ public class Utils {
                         requestedReturnType == TypeDescKind.STRING) {
                     return null;
                 }
-                return new DiagnosticInfo(SQL_231.getCode(), SQL_231.getMessage(), SQL_231.getSeverity());
+                if (sqlTypeValue == Types.TIMESTAMP_WITH_TIMEZONE) {
+                    return new DiagnosticInfo(SQL_231.getCode(), SQL_231.getMessage(), SQL_231.getSeverity());
+                }
+                // A connector, such as oracledb, converts a TIMESTAMP value to time:Date.
+                if (requestedReturnType == TypeDescKind.RECORD && requestedReturnTypeArgValue.startsWith(PACKAGE_NAME)
+                        && requestedReturnTypeArgValue.endsWith(DATE)) {
+                    return null;
+                }
+                return new DiagnosticInfo(SQL_232.getCode(), SQL_232.getMessage(), SQL_232.getSeverity());
             case Types.ROWID:
                 // todo check array element type byte
                 if (requestedReturnType == TypeDescKind.ARRAY ||
@@ -274,6 +284,16 @@ public class Utils {
                     return null;
                 }
                 return new DiagnosticInfo(SQL_214.getCode(), SQL_214.getMessage(), SQL_214.getSeverity());
+            case Types.NUMERIC:
+            case Types.DECIMAL:
+                // A connector, such as oracledb, converts a NUMERIC value to float.
+                if (requestedReturnType == TypeDescKind.DECIMAL ||
+                        requestedReturnType == TypeDescKind.FLOAT ||
+                        requestedReturnType == TypeDescKind.INT ||
+                        requestedReturnType == TypeDescKind.STRING) {
+                    return null;
+                }
+                return new DiagnosticInfo(SQL_215.getCode(), SQL_215.getMessage(), SQL_215.getSeverity());
             case Types.BIT:
             case Types.BOOLEAN:
                 if (requestedReturnType == TypeDescKind.BOOLEAN ||
@@ -289,7 +309,9 @@ public class Utils {
                 }
                 return new DiagnosticInfo(SQL_202.getCode(), SQL_202.getMessage(), SQL_202.getSeverity());
             case Types.SQLXML:
-                if (requestedReturnType == TypeDescKind.XML) {
+                // A connector, such as postgresql, converts an SQLXML value to string.
+                if (requestedReturnType == TypeDescKind.XML ||
+                        requestedReturnType == TypeDescKind.STRING) {
                     return null;
                 }
                 return new DiagnosticInfo(SQL_203.getCode(), SQL_203.getMessage(), SQL_203.getSeverity());

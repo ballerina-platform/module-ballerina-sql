@@ -1543,26 +1543,28 @@ Whether a database returns a cursor outside a transaction is driver-defined. For
 
 ### 12.9. Compile-time validation
 
-The compiler plugin checks calls to the `get` method of the OUT parameter classes of this module whose argument is a type name. It reports an error when the target type is not accepted for the class:
+The compiler plugin checks calls to the `get` method of the OUT parameter classes of this module whose argument is a type name. It reports an error when the target type is not accepted for the class. The accepted target types of a class are those that this library or any connector converts its value to ([§12.7](#127-out-parameter-type-mapping)); a connector that does not convert the value to an accepted target type returns an error from `get`.
 
 | Code | OUT parameter classes | Accepted target types |
 |---|---|---|
 | `SQL_201` | `ArrayOutParameter` and every `*ArrayOutParameter` class | An array type |
 | `SQL_202` | `RefOutParameter`, `StructOutParameter` | A record type |
-| `SQL_203` | `XMLOutParameter` | `xml` |
+| `SQL_203` | `XMLOutParameter` | `xml`, `string` |
 | `SQL_204` | `RowOutParameter` | An array type, `string` |
 | `SQL_211` | `CharOutParameter`, `VarcharOutParameter`, `TextOutParameter`, `NCharOutParameter`, `NVarcharOutParameter`, `ClobOutParameter`, `NClobOutParameter` | `string`, `json` |
 | `SQL_212` | `BinaryOutParameter`, `VarBinaryOutParameter`, `BlobOutParameter` | An array type, `string` |
 | `SQL_213` | `SmallIntOutParameter`, `IntegerOutParameter`, `BigIntOutParameter` | `int`, `string` |
 | `SQL_214` | `RealOutParameter`, `FloatOutParameter`, `DoubleOutParameter` | `float`, `string` |
+| `SQL_215` | `NumericOutParameter`, `DecimalOutParameter` | `decimal`, `float`, `int`, `string` |
 | `SQL_221` | `BitOutParameter`, `BooleanOutParameter` | `boolean`, `int`, `string` |
 | `SQL_222` | `DateOutParameter` | `time:Date`, `int`, `string` |
 | `SQL_223` | `TimeOutParameter`, `TimeWithTimezoneOutParameter` | `time:TimeOfDay`, `int`, `string` |
-| `SQL_231` | `TimestampOutParameter`, `DateTimeOutParameter`, `TimestampWithTimezoneOutParameter` | `time:Civil`, `time:Utc`, `int`, `string` |
+| `SQL_231` | `TimestampWithTimezoneOutParameter` | `time:Civil`, `time:Utc`, `int`, `string` |
+| `SQL_232` | `TimestampOutParameter`, `DateTimeOutParameter` | `time:Civil`, `time:Utc`, `time:Date`, `int`, `string` |
 
 1. A type name that refers to a union type is not accepted by any class, except an optional type `T?` whose `T` the class accepts.
 2. The check applies only when the static type of the expression on which `get` is called is one of the classes above, `get` has exactly one argument, and the package has no other compilation errors.
-3. The following are not checked at compile time, and are validated only when `get` runs ([§12.6](#126-reading-out-and-inout-parameters)): a target type inferred from the context, a target type passed as a `typedesc` value other than a type name, `sql:InOutParameter`, `sql:CursorOutParameter`, `sql:NumericOutParameter`, `sql:DecimalOutParameter`, and a variable whose static type is `sql:OutParameter`. For `sql:NumericOutParameter` and `sql:DecimalOutParameter`, a target type that the value cannot be converted to ([§12.7](#127-out-parameter-type-mapping)) results in an `sql:TypeMismatchError` from `get`.
+3. The following are not checked at compile time, and are validated only when `get` runs ([§12.6](#126-reading-out-and-inout-parameters)): a target type inferred from the context, a target type passed as a `typedesc` value other than a type name, `sql:InOutParameter`, `sql:CursorOutParameter`, and a variable whose static type is `sql:OutParameter`.
 
 All diagnostics have severity error.
 
