@@ -632,7 +632,7 @@ By default, a parameter of a basic type is bound as follows. The JDBC type is th
     | Ballerina type | Element type name | Element conversion |
     |---|---|---|
     | `string?[]` | `VARCHAR` | The string. |
-    | `int?[]` | `INTEGER` | The integer value, passed to the driver unaltered. How the driver handles a value outside the range of `INTEGER` is driver-defined. |
+    | `int?[]` | `INTEGER` | The integer value. A value outside the range of `INTEGER` results in an `sql:DataError`; the value is never bound with altered digits. |
     | `boolean?[]` | `BOOLEAN` | The boolean. |
     | `float?[]` | `FLOAT` | The 64-bit value. |
     | `decimal?[]` | `DECIMAL` | The exact decimal value. |
