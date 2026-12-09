@@ -19,9 +19,7 @@
 package io.ballerina.stdlib.sql.nativeimpl;
 
 import io.ballerina.runtime.api.Environment;
-import io.ballerina.runtime.api.creators.TypeCreator;
 import io.ballerina.runtime.api.creators.ValueCreator;
-import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.RecordType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
@@ -114,9 +112,9 @@ public class QueryProcessor {
                 RecordType streamConstraint = (RecordType) TypeUtils.getReferredType(
                         ((BTypedesc) recordType).getDescribingType());
                 List<ColumnDefinition> columnDefinitions = Utils.getColumnDefinitions(resultSet, streamConstraint);
-                return ValueCreator.createStreamValue(TypeCreator.createStreamType(streamConstraint,
-                        PredefinedTypes.TYPE_NULL), resultParameterProcessor
-                        .createRecordIterator(resultSet, statement, connection, columnDefinitions, streamConstraint));
+                return ValueCreator.createStreamValue(Utils.createResultStreamType(streamConstraint),
+                        resultParameterProcessor.createRecordIterator(resultSet, statement, connection,
+                                columnDefinitions, streamConstraint));
             } catch (SQLException e) {
                 Utils.closeResources(isWithInTrxBlock, resultSet, statement, connection);
                 BError errorValue = ErrorGenerator.getSQLDatabaseError(e,

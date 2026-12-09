@@ -343,8 +343,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
             resultIterator.addNativeData(Constants.RESULT_SET_NATIVE_DATA_FIELD, resultSet);
             resultIterator.addNativeData(Constants.COLUMN_DEFINITIONS_DATA_FIELD, columnDefinitions);
             resultIterator.addNativeData(Constants.RECORD_TYPE_DATA_FIELD, streamConstraint);
-            return ValueCreator.createStreamValue(TypeCreator.createStreamType(streamConstraint,
-                    PredefinedTypes.TYPE_NULL),
+            return ValueCreator.createStreamValue(Utils.createResultStreamType(streamConstraint),
                     resultIterator);
         } catch (ApplicationError applicationError) {
             BError errorValue = ErrorGenerator.getSQLApplicationError(applicationError);

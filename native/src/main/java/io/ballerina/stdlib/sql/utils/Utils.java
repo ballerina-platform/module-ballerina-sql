@@ -19,6 +19,7 @@
 package io.ballerina.stdlib.sql.utils;
 
 import io.ballerina.runtime.api.Module;
+import io.ballerina.runtime.api.creators.ErrorCreator;
 import io.ballerina.runtime.api.creators.TypeCreator;
 import io.ballerina.runtime.api.creators.ValueCreator;
 import io.ballerina.runtime.api.flags.SymbolFlags;
@@ -27,6 +28,7 @@ import io.ballerina.runtime.api.types.ArrayType;
 import io.ballerina.runtime.api.types.Field;
 import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.RecordType;
+import io.ballerina.runtime.api.types.StreamType;
 import io.ballerina.runtime.api.types.StructureType;
 import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
@@ -1375,9 +1377,26 @@ public class Utils {
 
     public static BStream getErrorStream(Object recordType, BError errorValue) {
         return ValueCreator.createStreamValue(
-                TypeCreator.createStreamType(((BTypedesc) recordType).getDescribingType(),
-                        PredefinedTypes.TYPE_NULL),
+                createResultStreamType(((BTypedesc) recordType).getDescribingType()),
                 createRecordIterator(errorValue));
+    }
+
+    /**
+     * Creates the type of a stream returned by the client, `stream<constraint, sql:Error?>`.
+     *
+     * @param constraint the row type of the stream
+     * @return the stream type
+     */
+    public static StreamType createResultStreamType(Type constraint) {
+        return TypeCreator.createStreamType(constraint, StreamCompletionType.TYPE);
+    }
+
+    private static final class StreamCompletionType {
+        // The module does not expose its `Error` type to native code, so it is taken from an `Error` value.
+        private static final Type TYPE = TypeCreator.createUnionType(
+                ErrorCreator.createError(ModuleUtils.getModule(), Constants.SQL_ERROR,
+                        fromString(""), null, null).getType(),
+                PredefinedTypes.TYPE_NULL);
     }
 
     private static BObject createRecordIterator(BError errorValue) {
