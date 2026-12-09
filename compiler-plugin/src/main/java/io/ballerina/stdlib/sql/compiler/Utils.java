@@ -41,7 +41,6 @@ import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_211;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_212;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_213;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_214;
-import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_215;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_221;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_222;
 import static io.ballerina.stdlib.sql.compiler.SQLDiagnosticsCodes.SQL_223;
@@ -254,7 +253,8 @@ public class Utils {
                 return new DiagnosticInfo(SQL_231.getCode(), SQL_231.getMessage(), SQL_231.getSeverity());
             case Types.ROWID:
                 // todo check array element type byte
-                if (requestedReturnType == TypeDescKind.ARRAY) {
+                if (requestedReturnType == TypeDescKind.ARRAY ||
+                        requestedReturnType == TypeDescKind.STRING) {
                     return null;
                 }
                 return new DiagnosticInfo(SQL_204.getCode(), SQL_204.getMessage(), SQL_204.getSeverity());
@@ -274,13 +274,6 @@ public class Utils {
                     return null;
                 }
                 return new DiagnosticInfo(SQL_214.getCode(), SQL_214.getMessage(), SQL_214.getSeverity());
-            case Types.NUMERIC:
-            case Types.DECIMAL:
-                if (requestedReturnType == TypeDescKind.DECIMAL ||
-                        requestedReturnType == TypeDescKind.STRING) {
-                    return null;
-                }
-                return new DiagnosticInfo(SQL_215.getCode(), SQL_215.getMessage(), SQL_215.getSeverity());
             case Types.BIT:
             case Types.BOOLEAN:
                 if (requestedReturnType == TypeDescKind.BOOLEAN ||

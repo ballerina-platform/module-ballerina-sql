@@ -877,6 +877,7 @@ Result mapping converts a row of a result set to a value of the target type: eac
     | `BLOB` | `byte[]` | The full content. |
     | | `string` | The full content as text; the character encoding with which the bytes are decoded is _unspecified_. |
     | `ROWID` | `byte[]` | The bytes of the row ID. |
+    | | `string` | The driver's text form of the row ID; the format is driver-defined. |
     | `DATE` | `time:Date` | The year, month and day. |
     | | `string` | `yyyy-mm-dd`. |
     | | `int` | See rule 5. |
@@ -1502,6 +1503,7 @@ By default, the value of an OUT parameter is converted to the target type accord
 | | `string` | `yyyy-mm-dd`, then `T`, then the time and offset in the form of the `TIME_WITH_TIMEZONE` row; for example `2021-02-03T10:20:30.250+05:30` or `2021-02-03T10:20Z`. |
 | `REF`, `STRUCT` | A record type | A record whose fields are the attributes of the structured value in order. A different number of attributes and fields results in a `sql:FieldMismatchError`. |
 | `ROWID` | `byte[]` | The bytes of the row identifier. |
+| | `string` | The driver's text form of the row ID; the format is driver-defined. |
 | `SQLXML` | `xml` | The parsed XML value. |
 | `ARRAY` | An array type | As specified in the array table below. |
 
@@ -1548,12 +1550,11 @@ The compiler plugin checks calls to the `get` method of the OUT parameter classe
 | `SQL_201` | `ArrayOutParameter` and every `*ArrayOutParameter` class | An array type |
 | `SQL_202` | `RefOutParameter`, `StructOutParameter` | A record type |
 | `SQL_203` | `XMLOutParameter` | `xml` |
-| `SQL_204` | `RowOutParameter` | An array type |
+| `SQL_204` | `RowOutParameter` | An array type, `string` |
 | `SQL_211` | `CharOutParameter`, `VarcharOutParameter`, `TextOutParameter`, `NCharOutParameter`, `NVarcharOutParameter`, `ClobOutParameter`, `NClobOutParameter` | `string`, `json` |
 | `SQL_212` | `BinaryOutParameter`, `VarBinaryOutParameter`, `BlobOutParameter` | An array type, `string` |
 | `SQL_213` | `SmallIntOutParameter`, `IntegerOutParameter`, `BigIntOutParameter` | `int`, `string` |
 | `SQL_214` | `RealOutParameter`, `FloatOutParameter`, `DoubleOutParameter` | `float`, `string` |
-| `SQL_215` | `NumericOutParameter`, `DecimalOutParameter` | `decimal`, `string` |
 | `SQL_221` | `BitOutParameter`, `BooleanOutParameter` | `boolean`, `int`, `string` |
 | `SQL_222` | `DateOutParameter` | `time:Date`, `int`, `string` |
 | `SQL_223` | `TimeOutParameter`, `TimeWithTimezoneOutParameter` | `time:TimeOfDay`, `int`, `string` |
@@ -1561,7 +1562,7 @@ The compiler plugin checks calls to the `get` method of the OUT parameter classe
 
 1. A type name that refers to a union type is not accepted by any class, except an optional type `T?` whose `T` the class accepts.
 2. The check applies only when the static type of the expression on which `get` is called is one of the classes above, `get` has exactly one argument, and the package has no other compilation errors.
-3. The following are not checked at compile time, and are validated only when `get` runs ([§12.6](#126-reading-out-and-inout-parameters)): a target type inferred from the context, a target type passed as a `typedesc` value other than a type name, `sql:InOutParameter`, `sql:CursorOutParameter`, and a variable whose static type is `sql:OutParameter`.
+3. The following are not checked at compile time, and are validated only when `get` runs ([§12.6](#126-reading-out-and-inout-parameters)): a target type inferred from the context, a target type passed as a `typedesc` value other than a type name, `sql:InOutParameter`, `sql:CursorOutParameter`, `sql:NumericOutParameter`, `sql:DecimalOutParameter`, and a variable whose static type is `sql:OutParameter`. For `sql:NumericOutParameter` and `sql:DecimalOutParameter`, a target type that the value cannot be converted to ([§12.7](#127-out-parameter-type-mapping)) results in an `sql:TypeMismatchError` from `get`.
 
 All diagnostics have severity error.
 

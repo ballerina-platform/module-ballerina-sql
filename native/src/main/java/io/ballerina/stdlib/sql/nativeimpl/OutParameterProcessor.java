@@ -264,9 +264,8 @@ public class OutParameterProcessor {
                     return resultParameterProcessor.convertTimestampWithTimezone((OffsetDateTime) value, sqlType,
                             ballerinaType);
                 case Types.ROWID:
-                    return resultParameterProcessor.convertByteArray(
-                            ((RowId) value).getBytes(), sqlType, ballerinaType, "SQL RowID"
-                    );
+                    return resultParameterProcessor.convertRowId((RowId) value, sqlType, ballerinaType,
+                            "SQL RowID");
                 case Types.TINYINT:
                 case Types.SMALLINT:
                     return resultParameterProcessor.convertInteger((int) value, sqlType, ballerinaType, false);

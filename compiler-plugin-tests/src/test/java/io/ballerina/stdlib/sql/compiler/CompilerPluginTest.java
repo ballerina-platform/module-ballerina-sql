@@ -122,7 +122,7 @@ public class CompilerPluginTest {
                 .collect(Collectors.toList());
         long availableErrors = errorDiagnosticsList.size();
 
-        Assert.assertEquals(availableErrors, 28);
+        Assert.assertEquals(availableErrors, 26);
 
         DiagnosticInfo charOutParameter = errorDiagnosticsList.get(0).diagnosticInfo();
         Assert.assertEquals(charOutParameter.code(), SQLDiagnosticsCodes.SQL_211.getCode());

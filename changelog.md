@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Fix the error when a SQL `NULL` JSON value is retrieved into a `json` or `json?` field](https://github.com/ballerina-platform/ballerina-library/issues/9254)
 
 ### Fixed
-- [Fix OUT and INOUT parameter conversion of NULL, binary, BLOB, NUMERIC and empty array values](https://github.com/ballerina-platform/ballerina-library/issues/10063)
+- [Fix OUT and INOUT parameter conversion of NULL, binary, BLOB, ROWID, NUMERIC and empty array values](https://github.com/ballerina-platform/ballerina-library/issues/10063)
 
 ## [1.19.0] - 2026-03-31
 

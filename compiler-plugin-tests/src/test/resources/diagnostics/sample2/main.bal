@@ -109,11 +109,13 @@ public function main() returns error? {
     int _ = check numericOut.get(int);
     decimal _ = check numericOut.get(decimal);
     string _ = check numericOut.get(string);
+    float _ = check numericOut.get(float);
 
     sql:DecimalOutParameter decimalOut = new();
     int _ = check decimalOut.get(int);
     decimal _ = check decimalOut.get(decimal);
     string _ = check decimalOut.get(string);
+    float _ = check decimalOut.get(float);
 
     sql:BinaryOutParameter binaryOut = new();
     int _ = check binaryOut.get(int);
@@ -160,6 +162,7 @@ public function main() returns error? {
 
     sql:RowOutParameter rowOut = new();
     int _ = check rowOut.get(int);
+    string _ = check rowOut.get(string);
 
     sql:XMLOutParameter xmlOut = new();
     int _ = check xmlOut.get(int);
