@@ -1733,3 +1733,46 @@ function testInOutParameterReturingErrorWhenResultIsClosed() returns error? {
     test:assertTrue((<Error>err).message().startsWith("Failed to read parameter value."));
     check dbClient.close();
 }
+
+@test:Config {
+    groups: ["procedures"]
+}
+function testCreateNilInOutProcedure() returns error? {
+    ParameterizedQuery createProcedure = `
+        CREATE PROCEDURE AddToNilInOutInteger (IN p_increment INT, INOUT p_value INT)
+            BEGIN ATOMIC
+                SET p_value = COALESCE(p_value, 0) + p_increment;
+            END
+        `;
+    validateProcedureResult(check createSqlProcedure(createProcedure), 0, ());
+}
+
+@test:Config {
+    groups: ["procedures"],
+    dependsOn: [testCreateNilInOutProcedure]
+}
+function testCallWithNilInOutParameter() returns error? {
+    InOutParameter paraValue = new (());
+    MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
+    ProcedureCallResult ret = check dbClient->call(`call AddToNilInOutInteger(${42}, ${paraValue})`);
+    test:assertEquals(paraValue.get(int), 42, "INOUT parameter with a () IN value did not match.");
+    check ret.close();
+    check dbClient.close();
+}
+
+@test:Config {
+    groups: ["procedures"],
+    dependsOn: [testCreateNilInOutProcedure]
+}
+function testCallWithNilInOutParameterInTransaction() returns error? {
+    InOutParameter paraValue = new (());
+    MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
+    transaction {
+        ProcedureCallResult ret = check dbClient->call(`call AddToNilInOutInteger(${42}, ${paraValue})`);
+        test:assertTrue(paraValue.get(int) is Error, "INOUT parameter with a () IN value is registered as NULL " +
+                "within a transaction.");
+        check ret.close();
+        check commit;
+    }
+    check dbClient.close();
+}

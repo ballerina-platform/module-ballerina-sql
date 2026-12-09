@@ -32,6 +32,8 @@ import io.ballerina.stdlib.sql.exception.UnsupportedTypeError;
 
 import java.sql.CallableStatement;
 import java.sql.Connection;
+import java.sql.JDBCType;
+import java.sql.ParameterMetaData;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -60,6 +62,52 @@ public abstract class AbstractStatementParameterProcessor {
     public void registerOutParameter(CallableStatement statement, int index, BObject typedValue, int sqlType)
             throws SQLException, DataError {
         statement.registerOutParameter(index, sqlType);
+    }
+
+    /**
+     * Binds the `NULL` IN value of an INOUT parameter whose IN value is `()`, with the SQL type that the driver
+     * reports for the parameter, or as {@link #setSQLValueParam} binds `()` when it reports no usable type.
+     *
+     * @param connection        the connection
+     * @param statement         the callable statement
+     * @param index             the parameter index
+     * @param parameterMetaData the parameter metadata of the statement, or null when it is not looked up
+     * @return the SQL type to register the OUT parameter with
+     * @throws SQLException if a database access error occurs
+     * @throws DataError    if a data processing error occurs
+     */
+    public int setNilInOutParam(Connection connection, CallableStatement statement, int index,
+                                ParameterMetaData parameterMetaData) throws DataError, SQLException {
+        int declaredType = getDeclaredParameterType(parameterMetaData, index);
+        if (declaredType == Types.NULL) {
+            return setSQLValueParam(connection, statement, index, null, true);
+        }
+        statement.setNull(index, declaredType);
+        return declaredType;
+    }
+
+    /**
+     * Returns the SQL type that the driver reports for a parameter, or {@link Types#NULL} when there is no usable
+     * type.
+     *
+     * @param parameterMetaData the parameter metadata of the statement, or null when it is not looked up
+     * @param index             the parameter index
+     * @return the SQL type of the parameter, or {@link Types#NULL}
+     */
+    protected int getDeclaredParameterType(ParameterMetaData parameterMetaData, int index) {
+        if (parameterMetaData == null) {
+            return Types.NULL;
+        }
+        try {
+            int sqlType = parameterMetaData.getParameterType(index);
+            if (sqlType == Types.NULL || sqlType == Types.OTHER) {
+                return Types.NULL;
+            }
+            JDBCType.valueOf(sqlType);
+            return sqlType;
+        } catch (SQLException | RuntimeException e) {
+            return Types.NULL;
+        }
     }
 
     protected abstract int getCustomSQLType(BObject typedValue) throws DataError, SQLException;
