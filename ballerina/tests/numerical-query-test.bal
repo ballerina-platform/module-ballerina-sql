@@ -168,7 +168,7 @@ type NumericUnionType record {
     int|string bigint_type;
     int|string smallint_type;
     int|string tinyint_type;
-    int|string bit_type;
+    int|boolean bit_type;
     int|decimal decimal_type;
     decimal|int numeric_type;
     decimal|float? float_type;
@@ -191,7 +191,7 @@ function testQueryNumericUnionTypeRecord() returns error? {
     test:assertEquals(returnData?.bigint_type, 9223372036854774807);
     test:assertEquals(returnData?.smallint_type, 32767);
     test:assertEquals(returnData?.tinyint_type, 127);
-    test:assertEquals(returnData?.bit_type, 1);
+    test:assertEquals(returnData?.bit_type, true);
     test:assertTrue(returnData?.real_type is float);
     test:assertTrue(returnData?.decimal_type is decimal);
     test:assertTrue(returnData?.numeric_type is decimal);
@@ -315,4 +315,87 @@ function testQueryDatabaseError() returns error? {
         select data;
     check dbClient.close();
     test:assertTrue(e is Error);
+}
+
+type NumericUnionOrderType record {
+    string|int int_type;
+    int|string bigint_type;
+    int|decimal decimal_type;
+    decimal|int numeric_type;
+    float|string float_type;
+};
+
+@test:Config {
+    groups: ["query", "query-numeric-params"]
+}
+function testQueryUnionFieldIndependentOfMemberOrder() returns error? {
+    MockClient dbClient = check new (url = jdbcURL, user = user, password = password);
+    stream<NumericUnionOrderType, Error?> streamData = dbClient->query(`SELECT * FROM NumericTypes`);
+    record {|NumericUnionOrderType value;|}? data = check streamData.next();
+    check streamData.close();
+    check dbClient.close();
+    NumericUnionOrderType? returnData = data?.value;
+
+    test:assertEquals(returnData?.int_type, 2147483647);
+    test:assertEquals(returnData?.bigint_type, 9223372036854774807);
+    test:assertEquals(returnData?.decimal_type, 1234.567d);
+    test:assertEquals(returnData?.numeric_type, 1234.567d);
+    test:assertTrue(returnData?.float_type is float);
+}
+
+type NumericNilableUnionType record {
+    string|int? int_type;
+    int|decimal? decimal_type;
+};
+
+@test:Config {
+    groups: ["query", "query-numeric-params"]
+}
+function testQueryNilableUnionField() returns error? {
+    MockClient dbClient = check new (url = jdbcURL, user = user, password = password);
+    NumericNilableUnionType[] rows = check from NumericNilableUnionType row in
+        dbClient->query(`SELECT int_type, decimal_type FROM NumericNullTypes ORDER BY id`, NumericNilableUnionType)
+        select row;
+    check dbClient.close();
+
+    test:assertEquals(rows, [{int_type: 2147483647, decimal_type: 1234.567d}, {int_type: (), decimal_type: ()}]);
+}
+
+type NumericAmbiguousUnionType record {
+    int|string bit_type;
+};
+
+@test:Config {
+    groups: ["query", "query-numeric-params"]
+}
+function testQueryUnionFieldWithSeveralNonDefaultMembers() returns error? {
+    MockClient dbClient = check new (url = jdbcURL, user = user, password = password);
+    stream<NumericAmbiguousUnionType, Error?> streamData = dbClient->query(`SELECT bit_type FROM NumericTypes`);
+    record {|NumericAmbiguousUnionType value;|}|Error? result = streamData.next();
+    check streamData.close();
+    check dbClient.close();
+    test:assertTrue(result is TypeMismatchError, "Expected TypeMismatchError");
+}
+
+@test:Config {
+    groups: ["query", "query-numeric-params"]
+}
+function testQueryRowUnionIndependentOfMemberOrder() returns error? {
+    MockClient dbClient = check new (url = jdbcURL, user = user, password = password);
+    string|int stringFirst = check dbClient->queryRow(`SELECT int_type FROM NumericTypes WHERE id = 1`);
+    int|string intFirst = check dbClient->queryRow(`SELECT int_type FROM NumericTypes WHERE id = 1`);
+    int|decimal intOrDecimal = check dbClient->queryRow(`SELECT decimal_type FROM NumericTypes WHERE id = 1`);
+    int? nilableValue = check dbClient->queryRow(`SELECT int_type FROM NumericTypes WHERE id = 1`);
+    string|int? nilableNull = check dbClient->queryRow(`SELECT int_type FROM NumericNullTypes WHERE id = 2`);
+    int|string|error ambiguous = dbClient->queryRow(`SELECT bit_type FROM NumericTypes WHERE id = 1`);
+    int|string? ambiguousNull = check dbClient->queryRow(`SELECT bit_type FROM NumericNullTypes WHERE id = 2`);
+    check dbClient.close();
+
+    test:assertEquals(stringFirst, 2147483647);
+    test:assertEquals(intFirst, 2147483647);
+    test:assertEquals(intOrDecimal, 1234.567d);
+    test:assertEquals(nilableValue, 2147483647);
+    test:assertEquals(nilableNull, ());
+    test:assertTrue(ambiguous is TypeMismatchError, "Expected TypeMismatchError");
+    test:assertEquals(ambiguousNull, ());
 }

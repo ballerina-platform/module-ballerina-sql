@@ -51,6 +51,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 
 import static io.ballerina.stdlib.sql.utils.Utils.getErrorStream;
@@ -208,31 +209,57 @@ public class QueryProcessor {
         return ErrorGenerator.getSQLApplicationError("Client is not properly initialized!");
     }
 
-    // This method iterates through each type in the union type and checks whether it is compatible with the result
-    // from the query.
+    private static boolean isNullForNilableUnion(UnionType unionType, ResultSet resultSet) throws SQLException {
+        if (!unionType.isNilable()) {
+            return false;
+        }
+        resultSet.getObject(1);
+        return resultSet.wasNull();
+    }
+
     private static Object getUnionTypeBValue(
             UnionType describingType, ResultSet resultSet, AbstractResultParameterProcessor resultParameterProcessor)
-            throws SQLException, TypeMismatchError {
-        for (Type type: describingType.getMemberTypes()) {
-            try {
-                Type referredType = TypeUtils.getReferredType(type);
-                // If one of the types inside the union is a union, recursively check
-                if (referredType.getTag() == TypeTags.UNION_TAG) {
-                    return getUnionTypeBValue(describingType, resultSet, resultParameterProcessor);
-                }
-
-                // Attempt to convert the query result to the current type
-                return getRecordOrPrimitiveTypeBValue(referredType, resultSet, resultParameterProcessor);
-            } catch (ApplicationError e) {
-                // Ignored
-                // If an ApplicationError is thrown, the type is not compatible with the query result. Hence, it is
-                // ignored and the next type conversion is attempted.
+            throws SQLException, ApplicationError {
+        if (resultSet.getMetaData().getColumnCount() == 1) {
+            if (Utils.isEnumType(describingType)) {
+                return getRecordOrPrimitiveTypeBValue(describingType, resultSet, resultParameterProcessor);
             }
+            Type memberType;
+            try {
+                memberType = Utils.selectUnionMemberType(resultSet.getMetaData().getColumnType(1), describingType);
+            } catch (TypeMismatchError e) {
+                if (isNullForNilableUnion(describingType, resultSet)) {
+                    return null;
+                }
+                throw e;
+            }
+            if (memberType == null) {
+                if (isNullForNilableUnion(describingType, resultSet)) {
+                    return null;
+                }
+                throw new TypeMismatchError(String.format(
+                        "The result generated from the query cannot be mapped to type %s.", describingType));
+            }
+            return getRecordOrPrimitiveTypeBValue(memberType, resultSet, resultParameterProcessor);
         }
 
-        // No valid mapping was found in the union-type
+        List<Object> results = new ArrayList<>();
+        for (Type memberType : Utils.getNonNilMemberTypes(describingType)) {
+            try {
+                results.add(getRecordOrPrimitiveTypeBValue(memberType, resultSet, resultParameterProcessor));
+            } catch (ApplicationError e) {
+                // The member does not accept the row; the remaining members are tried.
+            }
+        }
+        if (results.size() == 1) {
+            return results.get(0);
+        }
+        if (results.isEmpty()) {
+            throw new TypeMismatchError(String.format(
+                    "The result generated from the query cannot be mapped to type %s.", describingType));
+        }
         throw new TypeMismatchError(String.format(
-                "The result generated from the query cannot be mapped to type %s.", describingType));
+                "The result generated from the query can be mapped to several members of type %s.", describingType));
     }
 
     private static Object getRecordOrPrimitiveTypeBValue(

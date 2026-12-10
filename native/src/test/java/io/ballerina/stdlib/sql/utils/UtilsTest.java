@@ -18,15 +18,23 @@
 
 package io.ballerina.stdlib.sql.utils;
 
+import io.ballerina.runtime.api.Module;
+import io.ballerina.runtime.api.creators.TypeCreator;
+import io.ballerina.runtime.api.types.PredefinedTypes;
+import io.ballerina.runtime.api.types.RecordType;
 import io.ballerina.runtime.api.types.StructureType;
+import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.stdlib.sql.TestUtils;
+import io.ballerina.stdlib.sql.exception.TypeMismatchError;
 import org.testng.annotations.Test;
 
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertThrows;
 
 /**
  * Utils class test.
@@ -55,5 +63,24 @@ public class UtilsTest {
         list.add(columnDefinition2);
         StructureType structureType = Utils.getDefaultRecordType(list);
         assertEquals(structureType.getFlags(), 0);
+    }
+
+    @Test
+    void selectUnionMemberTypeOfTemporalRecordTest() throws TypeMismatchError {
+        Module module = new Module("test", "sql_test", "1");
+        RecordType randomType = TypeCreator.createRecordType("RandomType", module, 0, true, 0);
+        RecordType dateType = TypeCreator.createRecordType("Date", module, 0, true, 0);
+
+        assertEquals(Utils.selectUnionMemberType(Types.DATE,
+                TypeCreator.createUnionType(PredefinedTypes.TYPE_INT, randomType)).getTag(), TypeTags.INT_TAG);
+        assertThrows(TypeMismatchError.class, () -> Utils.selectUnionMemberType(Types.DATE,
+                TypeCreator.createUnionType(PredefinedTypes.TYPE_INT, dateType)));
+    }
+
+    @Test
+    void selectUnionMemberTypeOfOtherJdbcTypeTest() throws TypeMismatchError {
+        assertEquals(Utils.selectUnionMemberType(Types.OTHER,
+                TypeCreator.createUnionType(PredefinedTypes.TYPE_INT, PredefinedTypes.TYPE_STRING)).getTag(),
+                TypeTags.STRING_TAG);
     }
 }
