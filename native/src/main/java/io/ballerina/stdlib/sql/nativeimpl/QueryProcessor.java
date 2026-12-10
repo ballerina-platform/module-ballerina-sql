@@ -209,6 +209,14 @@ public class QueryProcessor {
         return ErrorGenerator.getSQLApplicationError("Client is not properly initialized!");
     }
 
+    private static boolean isNullForNilableUnion(UnionType unionType, ResultSet resultSet) throws SQLException {
+        if (!unionType.isNilable()) {
+            return false;
+        }
+        resultSet.getObject(1);
+        return resultSet.wasNull();
+    }
+
     private static Object getUnionTypeBValue(
             UnionType describingType, ResultSet resultSet, AbstractResultParameterProcessor resultParameterProcessor)
             throws SQLException, ApplicationError {
@@ -216,8 +224,19 @@ public class QueryProcessor {
             if (Utils.isEnumType(describingType)) {
                 return getRecordOrPrimitiveTypeBValue(describingType, resultSet, resultParameterProcessor);
             }
-            Type memberType = Utils.selectUnionMemberType(resultSet.getMetaData().getColumnType(1), describingType);
+            Type memberType;
+            try {
+                memberType = Utils.selectUnionMemberType(resultSet.getMetaData().getColumnType(1), describingType);
+            } catch (TypeMismatchError e) {
+                if (isNullForNilableUnion(describingType, resultSet)) {
+                    return null;
+                }
+                throw e;
+            }
             if (memberType == null) {
+                if (isNullForNilableUnion(describingType, resultSet)) {
+                    return null;
+                }
                 throw new TypeMismatchError(String.format(
                         "The result generated from the query cannot be mapped to type %s.", describingType));
             }

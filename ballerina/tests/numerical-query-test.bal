@@ -388,6 +388,7 @@ function testQueryRowUnionIndependentOfMemberOrder() returns error? {
     int? nilableValue = check dbClient->queryRow(`SELECT int_type FROM NumericTypes WHERE id = 1`);
     string|int? nilableNull = check dbClient->queryRow(`SELECT int_type FROM NumericNullTypes WHERE id = 2`);
     int|string|error ambiguous = dbClient->queryRow(`SELECT bit_type FROM NumericTypes WHERE id = 1`);
+    int|string? ambiguousNull = check dbClient->queryRow(`SELECT bit_type FROM NumericNullTypes WHERE id = 2`);
     check dbClient.close();
 
     test:assertEquals(stringFirst, 2147483647);
@@ -396,4 +397,5 @@ function testQueryRowUnionIndependentOfMemberOrder() returns error? {
     test:assertEquals(nilableValue, 2147483647);
     test:assertEquals(nilableNull, ());
     test:assertTrue(ambiguous is TypeMismatchError, "Expected TypeMismatchError");
+    test:assertEquals(ambiguousNull, ());
 }

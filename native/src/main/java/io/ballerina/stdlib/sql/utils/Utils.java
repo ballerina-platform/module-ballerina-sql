@@ -621,13 +621,14 @@ public class Utils {
      * @throws TypeMismatchError if several members accept the SQL type and none is its default type
      */
     public static Type selectUnionMemberType(int sqlType, UnionType unionType) throws TypeMismatchError {
+        Type defaultType = getUnionDefaultType(sqlType);
         List<Type> acceptedTypes = new ArrayList<>();
         for (Type memberType : getNonNilMemberTypes(unionType)) {
-            if (isDefaultBallerinaType(sqlType, memberType)) {
+            if (isDefaultBallerinaType(defaultType, memberType)) {
                 return memberType;
             }
             if ((memberType.getTag() == TypeTags.UNION_TAG && isEnumType(memberType))
-                    || isValidPrimitiveConstraint(sqlType, memberType)) {
+                    || isAcceptedUnionMember(sqlType, memberType)) {
                 acceptedTypes.add(memberType);
             }
         }
@@ -637,7 +638,7 @@ public class Utils {
         if (acceptedTypes.size() > 1) {
             throw new TypeMismatchError(String.format("The SQL type '%s' cannot be mapped to the union type '%s': " +
                     "several of its members accept it and none is the default type '%s'.",
-                    getSqlTypeName(sqlType), unionType, getDefaultBallerinaType(sqlType)));
+                    getSqlTypeName(sqlType), unionType, defaultType));
         }
         return acceptedTypes.get(0);
     }
@@ -665,8 +666,30 @@ public class Utils {
         return memberTypes;
     }
 
-    private static boolean isDefaultBallerinaType(int sqlType, Type type) {
+    private static Type getUnionDefaultType(int sqlType) {
         Type defaultType = getDefaultBallerinaType(sqlType);
+        // Column reads infer anydata for other JDBC types, but their specified default type is string.
+        return defaultType.getTag() == TypeTags.ANYDATA_TAG ? PredefinedTypes.TYPE_STRING : defaultType;
+    }
+
+    private static boolean isAcceptedUnionMember(int sqlType, Type type) {
+        if (!isValidPrimitiveConstraint(sqlType, type)) {
+            return false;
+        }
+        if (type.getTag() != TypeTags.RECORD_TYPE_TAG && type.getTag() != TypeTags.OBJECT_TYPE_TAG) {
+            return true;
+        }
+        // The temporal conversions accept only the time record of the SQL type.
+        String timeRecord = switch (sqlType) {
+            case Types.DATE -> io.ballerina.stdlib.time.util.Constants.DATE_RECORD;
+            case Types.TIME, Types.TIME_WITH_TIMEZONE -> io.ballerina.stdlib.time.util.Constants.TIME_OF_DAY_RECORD;
+            case Types.TIMESTAMP, Types.TIMESTAMP_WITH_TIMEZONE -> io.ballerina.stdlib.time.util.Constants.CIVIL_RECORD;
+            default -> null;
+        };
+        return timeRecord == null || timeRecord.equalsIgnoreCase(type.getName());
+    }
+
+    private static boolean isDefaultBallerinaType(Type defaultType, Type type) {
         switch (defaultType.getTag()) {
             case TypeTags.ARRAY_TAG:
                 return type.getTag() == TypeTags.ARRAY_TAG && ((ArrayType) type).getElementType().getTag()
