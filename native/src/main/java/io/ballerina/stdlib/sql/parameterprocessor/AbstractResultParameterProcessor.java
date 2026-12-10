@@ -296,7 +296,7 @@ public abstract class AbstractResultParameterProcessor {
 
     public Object processTimestampResult(ResultSet resultSet, int columnIndex, int sqlType, Type ballerinaType)
             throws DataError, SQLException {
-        Timestamp timestamp = resultSet.getTimestamp(columnIndex);
+        Timestamp timestamp = Utils.getTimestamp(resultSet, columnIndex);
         return convertTimeStamp(timestamp, sqlType, ballerinaType);
     }
 

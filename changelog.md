@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [Fix the error when a SQL `NULL` JSON value is retrieved into a `json` or `json?` field](https://github.com/ballerina-platform/ballerina-library/issues/9254)
 
 ### Fixed
-- [Fix the binding and reading of `FLOAT`, time, `xml` and character-channel values](https://github.com/ballerina-platform/ballerina-library/issues/10058), and [read `TIMESTAMP` values into `time:Utc` and `int` as UTC instead of the JVM time zone](https://github.com/ballerina-platform/ballerina-library/issues/4081)
+- [Fix the binding and reading of `FLOAT`, time, `xml` and character-channel values](https://github.com/ballerina-platform/ballerina-library/issues/10058), and [bind and read `TIMESTAMP` values without the JVM time zone](https://github.com/ballerina-platform/ballerina-library/issues/4081)
 
 ## [1.19.0] - 2026-03-31
 

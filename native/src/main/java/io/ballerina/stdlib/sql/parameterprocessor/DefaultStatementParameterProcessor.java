@@ -488,8 +488,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                     BArray dateTimeStruct = (BArray) innerValue;
                     Instant instant = TimeValueHandler.createZonedDateTimeFromUtc(dateTimeStruct).toInstant()
                             .truncatedTo(ChronoUnit.MILLIS);
-                    // A Timestamp would resolve the UTC fields in the JVM zone and shift daylight-saving gap times.
-                    arrayData[i] = LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
+                    arrayData[i] = OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
                 } else if (innerValue instanceof BMap) {
                     //this is mapped to time:Civil
                     BMap dateMap = (BMap) innerValue;
@@ -542,7 +541,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                                 ZoneOffset.ofHoursMinutesSeconds(zoneHours, zoneMinutes, intZoneSecond));
                         arrayData[i] = offsetDateTime;
                     } else {
-                        arrayData[i] = Timestamp.valueOf(localDateTime);
+                        arrayData[i] = localDateTime;
                     }
                 } else {
                     throw Utils.throwInvalidParameterError(value, "TIMESTAMP ARRAY");
@@ -553,9 +552,14 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         }
         if (containsTimeZone) {
             return new Object[]{arrayData, Constants.SqlArrays.TIMESTAMP_WITH_TIMEZONE};
-        } else {
-            return new Object[]{arrayData, Constants.SqlArrays.TIMESTAMP};
         }
+        // Without time zones, every OffsetDateTime is a time:Utc value, bound by its UTC fields.
+        for (int i = 0; i < arrayLength; i++) {
+            if (arrayData[i] instanceof OffsetDateTime offsetDateTime) {
+                arrayData[i] = offsetDateTime.toLocalDateTime();
+            }
+        }
+        return new Object[]{arrayData, Constants.SqlArrays.TIMESTAMP};
     }
 
     private Object[] getStringValueArrayData(Object value, String type) throws DataError {
@@ -753,6 +757,16 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         }
     }
 
+    private static void setLocalDateTime(PreparedStatement preparedStatement, int index, LocalDateTime value)
+            throws SQLException {
+        try {
+            preparedStatement.setObject(index, value);
+        } catch (SQLFeatureNotSupportedException e) {
+            // Drivers without JDBC 4.2 date-time support.
+            preparedStatement.setTimestamp(index, Timestamp.valueOf(value));
+        }
+    }
+
     private void setDateTimeAndTimestamp(PreparedStatement preparedStatement, String sqlType, int index, Object value)
             throws SQLException, DataError {
         boolean timeZone = false;
@@ -819,7 +833,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                                 ZoneOffset.ofHoursMinutesSeconds(zoneHours, zoneMinutes, intZoneSecond));
                         preparedStatement.setObject(index, offsetDateTime, Types.TIMESTAMP_WITH_TIMEZONE);
                     } else {
-                        preparedStatement.setTimestamp(index, Timestamp.valueOf(localDateTime));
+                        setLocalDateTime(preparedStatement, index, localDateTime);
                     }
                 } catch (Throwable ex) {
                     if (ex instanceof SQLFeatureNotSupportedException) {

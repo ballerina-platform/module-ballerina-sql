@@ -54,6 +54,7 @@ import static io.ballerina.stdlib.sql.Constants.PROCEDURE_CALL_RESULT;
 import static io.ballerina.stdlib.sql.Constants.REF_CURSOR_VALUE_NATIVE_DATA;
 import static io.ballerina.stdlib.sql.Constants.RESULT_PARAMETER_PROCESSOR;
 import static io.ballerina.stdlib.sql.Constants.STATEMENT_NATIVE_DATA_FIELD;
+import static io.ballerina.stdlib.sql.utils.Utils.getArrayElements;
 import static io.ballerina.stdlib.sql.utils.Utils.getErrorStream;
 import static io.ballerina.stdlib.sql.utils.Utils.getString;
 
@@ -173,8 +174,7 @@ public class OutParameterProcessor {
                 case Types.LONGVARBINARY:
                     return resultParameterProcessor.convertBinary(value, sqlType, ballerinaType);
                 case Types.ARRAY:
-                    Array array = (Array) value;
-                    Object[] dataArray = (Object[]) array.getArray();
+                    Object[] dataArray = getArrayElements((Array) value);
                     if (dataArray != null && dataArray.length != 0) {
                         String objectType = TypeUtils.getType(result).getName();
                         if (objectType.equals(Constants.ParameterObject.INOUT_PARAMETER) ||

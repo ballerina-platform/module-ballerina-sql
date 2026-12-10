@@ -26,12 +26,20 @@ import io.ballerina.stdlib.sql.parameterprocessor.DefaultResultParameterProcesso
 import org.testng.annotations.Test;
 
 import java.lang.reflect.Proxy;
+import java.sql.CallableStatement;
+import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.Statement;
+import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TimeZone;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertNull;
 
 /**
  * Utils class test.
@@ -78,5 +86,46 @@ public class UtilsTest {
         assertEquals(Utils.getResult(resultSet, 1, floatColumn, DefaultResultParameterProcessor.getInstance()), 1.1d);
         assertEquals(Utils.getResult(resultSet, 1, realColumn, DefaultResultParameterProcessor.getInstance()),
                 (double) 1.1f);
+    }
+
+    @Test
+    void zonelessTimestampKeepsFieldsTest() {
+        ZonelessTimestamp timestamp = new ZonelessTimestamp(LocalDateTime.of(2021, 3, 14, 2, 30, 5, 120000000));
+        assertEquals(timestamp.toLocalDateTime(), LocalDateTime.of(2021, 3, 14, 2, 30, 5, 120000000));
+        assertEquals(timestamp.toString(), "2021-03-14 02:30:05.12");
+        assertEquals(new ZonelessTimestamp(LocalDateTime.of(2021, 3, 14, 2, 30)).toString(),
+                "2021-03-14 02:30:00.0");
+    }
+
+    @Test
+    void readsTimestampsInDaylightSavingGapTest() throws Exception {
+        TimeZone defaultZone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        // 2021-03-14 02:30 does not exist in America/New_York.
+        LocalDateTime gapTime = LocalDateTime.of(2021, 3, 14, 2, 30);
+        try (Connection connection = DriverManager.getConnection("jdbc:hsqldb:mem:zoneless", "SA", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE PROCEDURE gap_time(OUT o TIMESTAMP) BEGIN ATOMIC " +
+                    "SET o = TIMESTAMP '2021-03-14 02:30:00'; END");
+            try (ResultSet resultSet = statement.executeQuery("SELECT TIMESTAMP '2021-03-14 02:30:00', " +
+                    "ARRAY[TIMESTAMP '2021-03-14 02:30:00', NULL] FROM (VALUES (0))")) {
+                resultSet.next();
+                Timestamp timestamp = Utils.getTimestamp(resultSet, 1);
+                assertEquals(timestamp.toLocalDateTime(), gapTime);
+                assertEquals(timestamp.toString(), "2021-03-14 02:30:00.0");
+                assertEquals(Utils.toUtcEpochMillis(timestamp), 1615689000000L);
+
+                Object[] elements = Utils.getArrayElements(resultSet.getArray(2));
+                assertEquals(((Timestamp) elements[0]).toLocalDateTime(), gapTime);
+                assertNull(elements[1]);
+            }
+            try (CallableStatement callableStatement = connection.prepareCall("{call gap_time(?)}")) {
+                callableStatement.registerOutParameter(1, Types.TIMESTAMP);
+                callableStatement.execute();
+                assertEquals(Utils.getTimestamp(callableStatement, 1).toLocalDateTime(), gapTime);
+            }
+        } finally {
+            TimeZone.setDefault(defaultZone);
+        }
     }
 }

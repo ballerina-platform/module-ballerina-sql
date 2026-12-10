@@ -387,7 +387,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
     public BArray convertArray(Array array, int sqlType, Type type) throws SQLException, DataError {
         if (array != null) {
             Utils.validatedInvalidFieldAssignment(sqlType, type, "SQL Array");
-            Object[] dataArray = (Object[]) array.getArray();
+            Object[] dataArray = Utils.getArrayElements(array);
             if (dataArray == null || dataArray.length == 0) {
                 return null;
             }
@@ -770,7 +770,7 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
     @Override
     public Object processTimestamp(CallableStatement statement, int paramIndex)
             throws SQLException {
-        return statement.getTimestamp(paramIndex);
+        return Utils.getTimestamp(statement, paramIndex);
     }
 
     @Override
