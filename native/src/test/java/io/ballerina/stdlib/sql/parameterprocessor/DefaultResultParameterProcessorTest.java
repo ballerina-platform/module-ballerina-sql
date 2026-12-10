@@ -18,6 +18,7 @@
 
 package io.ballerina.stdlib.sql.parameterprocessor;
 
+import io.ballerina.runtime.api.creators.TypeCreator;
 import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BArray;
@@ -28,10 +29,12 @@ import io.ballerina.runtime.internal.values.MapValueImpl;
 import io.ballerina.stdlib.sql.TestUtils;
 import io.ballerina.stdlib.sql.exception.ApplicationError;
 import io.ballerina.stdlib.sql.exception.DataError;
+import io.ballerina.stdlib.sql.exception.TypeMismatchError;
 import io.ballerina.stdlib.sql.utils.PrimitiveTypeColumnDefinition;
 import org.testng.annotations.Test;
 
 import java.math.BigDecimal;
+import java.sql.RowId;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.OffsetDateTime;
@@ -42,6 +45,7 @@ import static io.ballerina.runtime.api.utils.StringUtils.fromString;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertNull;
+import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.fail;
 
 /**
@@ -468,5 +472,29 @@ public class DefaultResultParameterProcessorTest {
         } catch (Exception ignored) {
             fail("Exception received");
         }
+    }
+
+    @Test
+    void convertRowIdTest() throws Exception {
+        DefaultResultParameterProcessor processor = DefaultResultParameterProcessor.getInstance();
+        RowId rowId = new RowId() {
+            @Override
+            public byte[] getBytes() {
+                return new byte[]{1, 2};
+            }
+
+            @Override
+            public String toString() {
+                return "AAAR3sAAEAAAACXAAA";
+            }
+        };
+        assertEquals(processor.convertRowId(rowId, Types.ROWID, PredefinedTypes.TYPE_STRING, "ROWID"),
+                fromString("AAAR3sAAEAAAACXAAA"));
+        BArray bytes = (BArray) processor.convertRowId(rowId, Types.ROWID,
+                TypeCreator.createArrayType(PredefinedTypes.TYPE_BYTE), "ROWID");
+        assertEquals(bytes.getBytes(), new byte[]{1, 2});
+        assertThrows(TypeMismatchError.class,
+                () -> processor.convertRowId(rowId, Types.ROWID, PredefinedTypes.TYPE_INT, "ROWID"));
+        assertNull(processor.convertRowId(null, Types.ROWID, PredefinedTypes.TYPE_STRING, "ROWID"));
     }
 }

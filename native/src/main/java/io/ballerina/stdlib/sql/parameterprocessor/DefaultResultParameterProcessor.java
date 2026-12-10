@@ -65,6 +65,7 @@ import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 
 import static io.ballerina.runtime.api.utils.StringUtils.fromString;
@@ -421,6 +422,10 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
 
     @Override
     public Object convertByteArray(byte[] value, int sqlType, Type type, String sqlTypeName) throws DataError {
+        if (!Utils.isByteArrayType(type) && type.getTag() != TypeTags.ANYDATA_TAG
+                && type.getTag() != TypeTags.ANY_TAG) {
+            throw new TypeMismatchError(sqlTypeName, Utils.getBTypeName(type), "byte[]");
+        }
         if (value != null) {
             return ValueCreator.createArrayValue(value);
         } else {
@@ -430,13 +435,22 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
 
     @Override
     public Object convertBinary(Object value, int sqlType, Type ballerinaType) throws DataError {
+        String sqlTypeName = JDBCType.valueOf(sqlType).getName();
         if (ballerinaType.getTag() == TypeTags.STRING_TAG) {
+            if (value instanceof byte[] bytes) {
+                return fromString(HexFormat.of().formatHex(bytes));
+            }
             return convertChar((String) value, sqlType, ballerinaType);
-        } else {
-            return convertByteArray(((String) value).getBytes(Charset.defaultCharset()), sqlType, ballerinaType,
-                    JDBCType.valueOf(sqlType).getName()
-            );
         }
+        if (!Utils.isByteArrayType(ballerinaType)) {
+            throw new TypeMismatchError(sqlTypeName, Utils.getBTypeName(ballerinaType),
+                    new String[]{"byte[]", "string"});
+        }
+        if (value instanceof byte[] bytes) {
+            return convertByteArray(bytes, sqlType, ballerinaType, sqlTypeName);
+        }
+        return convertByteArray(((String) value).getBytes(Charset.defaultCharset()), sqlType, ballerinaType,
+                sqlTypeName);
     }
 
     @Override
@@ -724,20 +738,24 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
     @Override
     public Object processBinary(CallableStatement statement, int paramIndex)
             throws SQLException {
-        return processCharacterTypes(statement, paramIndex);
+        return statement.getBytes(paramIndex);
     }
 
     @Override
-
     public Object processVarBinary(CallableStatement statement, int paramIndex)
             throws SQLException {
-        return processCharacterTypes(statement, paramIndex);
+        return statement.getBytes(paramIndex);
     }
 
     @Override
     public Object processLongVarBinary(CallableStatement statement, int paramIndex)
             throws SQLException {
-        return processCharacterTypes(statement, paramIndex);
+        // Drivers may return a BLOB parameter registered as LONGVARBINARY as a Blob, which getBytes rejects.
+        Object value = statement.getObject(paramIndex);
+        if (value instanceof Blob blob) {
+            return blob.getBytes(1L, (int) blob.length());
+        }
+        return value instanceof byte[] ? value : statement.getBytes(paramIndex);
     }
 
     @Override

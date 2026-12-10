@@ -27,7 +27,6 @@ import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BArray;
 import io.ballerina.runtime.api.values.BObject;
 import io.ballerina.runtime.api.values.BStream;
-import io.ballerina.runtime.api.values.BString;
 import io.ballerina.runtime.api.values.BTypedesc;
 import io.ballerina.runtime.transactions.TransactionLocalContext;
 import io.ballerina.runtime.transactions.TransactionResourceManager;
@@ -303,19 +302,11 @@ public class CallProcessor {
                 sqlTypeValue = Types.VARBINARY;
                 break;
             case Constants.OutParameterTypes.BLOB:
-                if (typedValue instanceof BArray) {
-                    sqlTypeValue = Types.VARBINARY;
-                } else {
-                    sqlTypeValue = Types.LONGVARBINARY;
-                }
+                sqlTypeValue = Types.LONGVARBINARY;
                 break;
             case Constants.OutParameterTypes.CLOB:
             case Constants.OutParameterTypes.NCLOB:
-                if (typedValue instanceof BString) {
-                    sqlTypeValue = Types.LONGVARCHAR;
-                } else {
-                    sqlTypeValue = Types.CLOB;
-                }
+                sqlTypeValue = Types.CLOB;
                 break;
             case Constants.OutParameterTypes.DATE:
                 sqlTypeValue = Types.DATE;

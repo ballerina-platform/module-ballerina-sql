@@ -21,6 +21,11 @@ string proceduresDb = "procedures";
 string proceduresDB = urlPrefix + "9012/Procedures";
 
 type IntArray int[];
+type Bytes byte[];
+
+type IntPair int[2];
+
+type EmptyInts int[0];
 type StringArray string[];
 type BooleanArray boolean[];
 type FloatArray float[];
@@ -204,16 +209,26 @@ function testCallWithNumericTypesOutParamsForInvalidInValue() returns error? {
 
     MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
     ProcedureCallResult ret = check dbClient->call(callProcedureQuery);
-    test:assertEquals(paraInt.get(int), 0, "2nd out parameter of procedure did not match.");
-    test:assertEquals(paraBigInt.get(int), 0, "3rd out parameter of procedure did not match.");
-    test:assertEquals(paraSmallInt.get(int), 0, "4th out parameter of procedure did not match.");
-    test:assertEquals(paraTinyInt.get(int), 0, "5th out parameter of procedure did not match.");
-    test:assertEquals(paraBit.get(boolean), false, "6th out parameter of procedure did not match.");
-    test:assertEquals(paraDecimal.get(decimal), (), "7th out parameter of procedure did not match.");
-    test:assertEquals(paraNumeric.get(decimal), (), "8th out parameter of procedure did not match.");
-    test:assertTrue((check paraFloat.get(float)) >= 0.0, "9th out parameter of procedure did not match.");
-    test:assertTrue((check paraReal.get(float)) >= 0.0, "10th out parameter of procedure did not match.");
-    test:assertEquals(paraDouble.get(float), 0.0, "11th out parameter of procedure did not match.");
+    int? intValue = check paraInt.get();
+    int? bigIntValue = check paraBigInt.get();
+    int? smallIntValue = check paraSmallInt.get();
+    int? tinyIntValue = check paraTinyInt.get();
+    boolean? bitValue = check paraBit.get();
+    decimal? decimalValue = check paraDecimal.get();
+    decimal? numericValue = check paraNumeric.get();
+    float? floatValue = check paraFloat.get();
+    float? realValue = check paraReal.get();
+    float? doubleValue = check paraDouble.get();
+    test:assertEquals([intValue, bigIntValue, smallIntValue, tinyIntValue, bitValue, decimalValue, numericValue,
+            floatValue, realValue, doubleValue], [(), (), (), (), (), (), (), (), (), ()]);
+
+    test:assertTrue(paraInt.get(int) is TypeMismatchError, "NULL into int did not fail.");
+    test:assertTrue(paraBigInt.get(int) is TypeMismatchError, "NULL into int did not fail.");
+    test:assertTrue(paraBit.get(boolean) is TypeMismatchError, "NULL into boolean did not fail.");
+    test:assertTrue(paraDecimal.get(decimal) is TypeMismatchError, "NULL into decimal did not fail.");
+    test:assertTrue(paraDouble.get(float) is TypeMismatchError, "NULL into float did not fail.");
+    test:assertEquals(paraNumeric.get(anydata), (), "NULL into anydata did not return nil.");
+    test:assertEquals(paraNumeric.get(json), (), "NULL into json did not return nil.");
     check ret.close();
     check dbClient.close();
 }
@@ -358,11 +373,11 @@ function testCallWithAllTypesInoutParamsAsObjectValues() returns error? {
     MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
     ProcedureCallResult ret = check dbClient->call(callProcedureQuery);
     string clobType = "very long text";
-    byte[] varBinaryType = "77736f322062616c6c6572696e612062696e61727920746573742e".toBytes();
+    byte[] varBinaryType = "wso2 ballerina binary test.".toBytes();
     time:Civil dateTimeRecord = {year: 2017, month: 1, day: 25, hour: 16, minute: 33, second: 55};
 
     test:assertEquals(paraClob.get(string), clobType, "Clob out parameter of procedure did not match.");
-    test:assertEquals(paraVarBinary.get(byte), varBinaryType, "VarBinary out parameter of procedure did not match.");
+    test:assertEquals(paraVarBinary.get(Bytes), varBinaryType, "VarBinary out parameter of procedure did not match.");
     test:assertEquals(paraDateTime.get(time:Civil), dateTimeRecord, "DateTime out parameter of procedure did not match.");
     check ret.close();
     check dbClient.close();
@@ -604,14 +619,16 @@ function testCallWithOtherDataTypesWithOutParams() returns error? {
     MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
     ProcedureCallResult ret = check dbClient->call(callProcedureQuery);
     string clobType = "very long text";
-    byte[] varBinaryType = "77736f322062616c6c6572696e612062696e61727920746573742e".toBytes();
+    byte[] binaryValue = "wso2 ballerina binary test.".toBytes();
     int[] int_array = [1, 2, 3];
     string[] string_array = ["Hello", "Ballerina"];
-    byte[] binaryType = "77736f322062616c6c6572696e612062696e61727920746573742e".toBytes();
+    string binaryString = "77736f322062616c6c6572696e612062696e61727920746573742e";
 
     test:assertEquals(paraClob.get(string), clobType, "Clob out parameter of procedure did not match.");
-    test:assertEquals(paraVarBinary.get(byte), varBinaryType, "VarBinary out parameter of procedure did not match.");
-    test:assertEquals(paraBinary.get(byte), binaryType, "Binary out parameter of procedure did not match.");
+    test:assertEquals(paraVarBinary.get(Bytes), binaryValue, "VarBinary out parameter of procedure did not match.");
+    test:assertEquals(paraBinary.get(Bytes), binaryValue, "Binary out parameter of procedure did not match.");
+    test:assertEquals(paraBinary.get(string), binaryString, "Binary out parameter of procedure did not match.");
+    test:assertTrue(paraBinary.get(int) is TypeMismatchError, "Binary out parameter into int did not fail.");
     test:assertEquals(paraBoolean.get(boolean), true, "Boolean out parameter of procedure did not match.");
     test:assertEquals(paraIntArray.get(IntArray), int_array, "Int array out parameter of procedure did not match.");
     test:assertEquals(paraStringArray.get(StringArray), string_array, "String array out parameter of procedure did not match.");
@@ -1732,4 +1749,72 @@ function testInOutParameterReturingErrorWhenResultIsClosed() returns error? {
     test:assertTrue(err is Error);
     test:assertTrue((<Error>err).message().startsWith("Failed to read parameter value."));
     check dbClient.close();
+}
+
+@test:Config {
+    groups: ["procedures"]
+}
+function testCallOutParameterConversions() returns error? {
+    ParameterizedQuery createProcedure = `
+        CREATE PROCEDURE OutParameterConversions(OUT p_varbinary VARBINARY(4), OUT p_blob BLOB,
+                OUT p_numeric NUMERIC(10,2), OUT p_fraction NUMERIC(10,2), OUT p_empty INT ARRAY)
+            MODIFIES SQL DATA
+            BEGIN ATOMIC
+                SET p_varbinary = X'0102';
+                SET p_blob = X'0304';
+                SET p_numeric = 12.00;
+                SET p_fraction = 12.34;
+                SET p_empty = ARRAY[];
+            END
+    `;
+    validateProcedureResult(check createSqlProcedure(createProcedure), 0, ());
+
+    VarBinaryOutParameter varBinary = new;
+    BlobOutParameter blob = new;
+    NumericOutParameter numeric = new;
+    NumericOutParameter fraction = new;
+    IntegerArrayOutParameter empty = new;
+    MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
+    ProcedureCallResult ret = check dbClient->call(
+        `call OutParameterConversions(${varBinary}, ${blob}, ${numeric}, ${fraction}, ${empty})`);
+    byte[] varBinaryValue = check varBinary.get();
+    byte[] blobValue = check blob.get();
+    int numericValue = check numeric.get();
+    int|Error fractionValue = fraction.get();
+    int[] emptyValue = check empty.get();
+    EmptyInts emptyFixedValue = check empty.get();
+    IntPair|Error emptyPairValue = empty.get();
+    check ret.close();
+    check dbClient.close();
+
+    test:assertEquals(varBinaryValue, <byte[]>[1, 2]);
+    test:assertEquals(blobValue, <byte[]>[3, 4]);
+    test:assertEquals(numericValue, 12);
+    test:assertTrue(fractionValue is TypeMismatchError, "NUMERIC 12.34 into int did not fail.");
+    test:assertEquals(emptyValue, []);
+    test:assertEquals(emptyFixedValue, []);
+    test:assertTrue(emptyPairValue is TypeMismatchError, "Empty array into int[2] did not fail.");
+}
+
+@test:Config {
+    groups: ["procedures"]
+}
+function testCallInOutBinaryParameter() returns error? {
+    ParameterizedQuery createProcedure = `
+        CREATE PROCEDURE InOutBinaryParameter(INOUT p_binary VARBINARY(4))
+            MODIFIES SQL DATA
+            BEGIN ATOMIC
+                SET p_binary = p_binary || X'0A';
+            END
+    `;
+    validateProcedureResult(check createSqlProcedure(createProcedure), 0, ());
+
+    byte[] inValue = [1, 2];
+    InOutParameter binary = new (inValue);
+    MockClient dbClient = check new (url = proceduresDB, user = user, password = password);
+    ProcedureCallResult ret = check dbClient->call(`call InOutBinaryParameter(${binary})`);
+    byte[] value = check binary.get();
+    check ret.close();
+    check dbClient.close();
+    test:assertEquals(value, <byte[]>[1, 2, 10]);
 }

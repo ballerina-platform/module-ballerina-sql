@@ -49,6 +49,7 @@ public function main() returns error? {
     time:Utc _ = check timestampWithTimezoneOut.get(time:Utc);
     string _ = check timestampWithTimezoneOut.get(string);
     json _ = check timestampWithTimezoneOut.get(json);
+    time:Date _ = check timestampWithTimezoneOut.get(time:Date);
 
     sql:VarcharOutParameter varcharOut = new();
     json _ = check varcharOut.get(json);
@@ -109,11 +110,15 @@ public function main() returns error? {
     int _ = check numericOut.get(int);
     decimal _ = check numericOut.get(decimal);
     string _ = check numericOut.get(string);
+    float _ = check numericOut.get(float);
+    boolean _ = check numericOut.get(boolean);
 
     sql:DecimalOutParameter decimalOut = new();
     int _ = check decimalOut.get(int);
     decimal _ = check decimalOut.get(decimal);
     string _ = check decimalOut.get(string);
+    float _ = check decimalOut.get(float);
+    boolean _ = check decimalOut.get(boolean);
 
     sql:BinaryOutParameter binaryOut = new();
     int _ = check binaryOut.get(int);
@@ -143,6 +148,8 @@ public function main() returns error? {
     sql:TimestampOutParameter timestampOut = new();
     time:Civil _ = check timestampOut.get(time:Civil);
     time:Utc _ = check timestampOut.get(time:Utc);
+    time:Date _ = check timestampOut.get(time:Date);
+    boolean _ = check timestampOut.get(boolean);
 
     sql:DateTimeOutParameter dateTimeOut = new();
     time:Date _ = check dateTimeOut.get(time:Date);
@@ -160,9 +167,11 @@ public function main() returns error? {
 
     sql:RowOutParameter rowOut = new();
     int _ = check rowOut.get(int);
+    string _ = check rowOut.get(string);
 
     sql:XMLOutParameter xmlOut = new();
     int _ = check xmlOut.get(int);
+    string _ = check xmlOut.get(string);
 
     http:Client httpclient = check new ("adasdsasd");
     anydata _ = check httpclient->get("sdfsdf");

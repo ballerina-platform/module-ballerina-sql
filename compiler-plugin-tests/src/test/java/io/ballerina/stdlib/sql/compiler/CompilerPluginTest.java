@@ -122,7 +122,7 @@ public class CompilerPluginTest {
                 .collect(Collectors.toList());
         long availableErrors = errorDiagnosticsList.size();
 
-        Assert.assertEquals(availableErrors, 28);
+        Assert.assertEquals(availableErrors, 29);
 
         DiagnosticInfo charOutParameter = errorDiagnosticsList.get(0).diagnosticInfo();
         Assert.assertEquals(charOutParameter.code(), SQLDiagnosticsCodes.SQL_211.getCode());
@@ -139,6 +139,24 @@ public class CompilerPluginTest {
         DiagnosticInfo timeWithTimezoneOutParameter = errorDiagnosticsList.get(3).diagnosticInfo();
         Assert.assertEquals(timeWithTimezoneOutParameter.code(), SQLDiagnosticsCodes.SQL_231.getCode());
         Assert.assertEquals(timeWithTimezoneOutParameter.messageFormat(), SQLDiagnosticsCodes.SQL_231.getMessage());
+
+        DiagnosticInfo timeWithTimezoneDate = errorDiagnosticsList.get(4).diagnosticInfo();
+        Assert.assertEquals(timeWithTimezoneDate.code(), SQLDiagnosticsCodes.SQL_231.getCode());
+
+        DiagnosticInfo numericOutParameter = errorDiagnosticsList.get(16).diagnosticInfo();
+        Assert.assertEquals(numericOutParameter.code(), SQLDiagnosticsCodes.SQL_215.getCode());
+        Assert.assertEquals(numericOutParameter.messageFormat(), SQLDiagnosticsCodes.SQL_215.getMessage());
+
+        DiagnosticInfo decimalOutParameter = errorDiagnosticsList.get(17).diagnosticInfo();
+        Assert.assertEquals(decimalOutParameter.code(), SQLDiagnosticsCodes.SQL_215.getCode());
+
+        DiagnosticInfo timestampOutParameter = errorDiagnosticsList.get(23).diagnosticInfo();
+        Assert.assertEquals(timestampOutParameter.code(), SQLDiagnosticsCodes.SQL_232.getCode());
+        Assert.assertEquals(timestampOutParameter.messageFormat(), SQLDiagnosticsCodes.SQL_232.getMessage());
+
+        DiagnosticInfo xmlOutParameter = errorDiagnosticsList.get(28).diagnosticInfo();
+        Assert.assertEquals(xmlOutParameter.code(), SQLDiagnosticsCodes.SQL_203.getCode());
+        Assert.assertEquals(xmlOutParameter.messageFormat(), SQLDiagnosticsCodes.SQL_203.getMessage());
     }
 
     @Test

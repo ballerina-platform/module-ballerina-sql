@@ -877,6 +877,7 @@ Result mapping converts a row of a result set to a value of the target type: eac
     | `BLOB` | `byte[]` | The full content. |
     | | `string` | The full content as text; the character encoding with which the bytes are decoded is _unspecified_. |
     | `ROWID` | `byte[]` | The bytes of the row ID. |
+    | | `string` | The driver's text form of the row ID; the format is driver-defined. |
     | `DATE` | `time:Date` | The year, month and day. |
     | | `string` | `yyyy-mm-dd`. |
     | | `int` | See rule 5. |
@@ -1502,10 +1503,11 @@ By default, the value of an OUT parameter is converted to the target type accord
 | | `string` | `yyyy-mm-dd`, then `T`, then the time and offset in the form of the `TIME_WITH_TIMEZONE` row; for example `2021-02-03T10:20:30.250+05:30` or `2021-02-03T10:20Z`. |
 | `REF`, `STRUCT` | A record type | A record whose fields are the attributes of the structured value in order. A different number of attributes and fields results in a `sql:FieldMismatchError`. |
 | `ROWID` | `byte[]` | The bytes of the row identifier. |
+| | `string` | The driver's text form of the row ID; the format is driver-defined. |
 | `SQLXML` | `xml` | The parsed XML value. |
 | `ARRAY` | An array type | As specified in the array table below. |
 
-When the value of an OUT or INOUT parameter is SQL `NULL`, `get` returns `()` for an optional target type `T?` (rule 4 of [§12.6](#126-reading-out-and-inout-parameters)), and an `sql:Error` for any other target type.
+When the value of an OUT or INOUT parameter is SQL `NULL`, `get` returns `()` for a target type that includes `()`, such as an optional type `T?` (rule 4 of [§12.6](#126-reading-out-and-inout-parameters)), `anydata` or `json`, and an `sql:Error` for any other target type.
 
 For an array OUT parameter, the target type is matched by its name, so `int[]` matches but `int?[]` and `(int[] & readonly)` do not. The elements are converted as follows:
 
@@ -1524,7 +1526,7 @@ For an array OUT parameter, the target type is matched by its name, so `int[]` m
 | `BinaryArrayOutParameter`, `VarBinaryArrayOutParameter` | `byte[][]`, `string[]` |
 | `ArrayOutParameter` | `string[]`, `boolean[]`, `int[]`, `float[]`, `decimal[]`, `byte[][]`, `time:Date[]`, `time:TimeOfDay[]`, `time:Civil[]`; the elements are converted from the element values the driver returns. By default, any other array type results in a `sql:UnsupportedTypeError`. |
 
-When the SQL array is empty, `get` returns an empty array of the target type. An SQL `NULL` array is handled as any SQL `NULL` value (see above). When the array contains SQL `NULL` elements, the result of `get` is _unspecified_.
+When the SQL array is empty, `get` returns an empty array of the target type, or a `sql:TypeMismatchError` when the target type is a fixed-length array type of positive length, such as `int[2]`. An SQL `NULL` array is handled as any SQL `NULL` value (see above). When the array contains SQL `NULL` elements, the result of `get` is _unspecified_.
 
 ### 12.8. Cursor parameters
 
@@ -1541,23 +1543,24 @@ Whether a database returns a cursor outside a transaction is driver-defined. For
 
 ### 12.9. Compile-time validation
 
-The compiler plugin checks calls to the `get` method of the OUT parameter classes of this module whose argument is a type name. It reports an error when the target type is not accepted for the class:
+The compiler plugin checks calls to the `get` method of the OUT parameter classes of this module whose argument is a type name. It reports an error when the target type is not accepted for the class. The accepted target types of a class are those that this library or any connector converts its value to ([§12.7](#127-out-parameter-type-mapping)); a connector that does not convert the value to an accepted target type returns an error from `get`.
 
 | Code | OUT parameter classes | Accepted target types |
 |---|---|---|
 | `SQL_201` | `ArrayOutParameter` and every `*ArrayOutParameter` class | An array type |
 | `SQL_202` | `RefOutParameter`, `StructOutParameter` | A record type |
-| `SQL_203` | `XMLOutParameter` | `xml` |
-| `SQL_204` | `RowOutParameter` | An array type |
+| `SQL_203` | `XMLOutParameter` | `xml`, `string` |
+| `SQL_204` | `RowOutParameter` | An array type, `string` |
 | `SQL_211` | `CharOutParameter`, `VarcharOutParameter`, `TextOutParameter`, `NCharOutParameter`, `NVarcharOutParameter`, `ClobOutParameter`, `NClobOutParameter` | `string`, `json` |
 | `SQL_212` | `BinaryOutParameter`, `VarBinaryOutParameter`, `BlobOutParameter` | An array type, `string` |
 | `SQL_213` | `SmallIntOutParameter`, `IntegerOutParameter`, `BigIntOutParameter` | `int`, `string` |
 | `SQL_214` | `RealOutParameter`, `FloatOutParameter`, `DoubleOutParameter` | `float`, `string` |
-| `SQL_215` | `NumericOutParameter`, `DecimalOutParameter` | `decimal`, `string` |
+| `SQL_215` | `NumericOutParameter`, `DecimalOutParameter` | `decimal`, `float`, `int`, `string` |
 | `SQL_221` | `BitOutParameter`, `BooleanOutParameter` | `boolean`, `int`, `string` |
 | `SQL_222` | `DateOutParameter` | `time:Date`, `int`, `string` |
 | `SQL_223` | `TimeOutParameter`, `TimeWithTimezoneOutParameter` | `time:TimeOfDay`, `int`, `string` |
-| `SQL_231` | `TimestampOutParameter`, `DateTimeOutParameter`, `TimestampWithTimezoneOutParameter` | `time:Civil`, `time:Utc`, `int`, `string` |
+| `SQL_231` | `TimestampWithTimezoneOutParameter` | `time:Civil`, `time:Utc`, `int`, `string` |
+| `SQL_232` | `TimestampOutParameter`, `DateTimeOutParameter` | `time:Civil`, `time:Utc`, `time:Date`, `int`, `string` |
 
 1. A type name that refers to a union type is not accepted by any class, except an optional type `T?` whose `T` the class accepts.
 2. The check applies only when the static type of the expression on which `get` is called is one of the classes above, `get` has exactly one argument, and the package has no other compilation errors.
