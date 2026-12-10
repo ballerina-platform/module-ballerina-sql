@@ -231,6 +231,9 @@ public class DefaultResultParameterProcessor extends AbstractResultParameterProc
     protected BArray createAndPopulatePrimitiveValueArray(Object firstNonNullElement, Object[] dataArray,
                                                           Type type, Array array) throws DataError,
             SQLException {
+        if (firstNonNullElement instanceof Timestamp) {
+            return Utils.createTimestampArray(dataArray);
+        }
         String elementType = firstNonNullElement.getClass().getCanonicalName();
         switch (elementType) {
             case Constants.Classes.STRING:

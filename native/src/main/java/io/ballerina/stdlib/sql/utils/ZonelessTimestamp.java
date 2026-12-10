@@ -20,6 +20,7 @@ package io.ballerina.stdlib.sql.utils;
 
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 /**
  * A {@link Timestamp} that keeps the date and time fields read from a {@code TIMESTAMP} value.
@@ -53,13 +54,13 @@ public final class ZonelessTimestamp extends Timestamp {
 
     @Override
     public String toString() {
-        String text = String.format("%04d-%02d-%02d %02d:%02d:%02d", localDateTime.getYear(),
+        String text = String.format(Locale.ROOT, "%04d-%02d-%02d %02d:%02d:%02d", localDateTime.getYear(),
                 localDateTime.getMonthValue(), localDateTime.getDayOfMonth(), localDateTime.getHour(),
                 localDateTime.getMinute(), localDateTime.getSecond());
         int nanos = localDateTime.getNano();
         if (nanos == 0) {
             return text + ".0";
         }
-        return text + "." + String.format("%09d", nanos).replaceFirst("0+$", "");
+        return text + "." + String.format(Locale.ROOT, "%09d", nanos).replaceFirst("0+$", "");
     }
 }

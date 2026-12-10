@@ -36,6 +36,7 @@ import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.TimeZone;
 
 import static org.testng.Assert.assertEquals;
@@ -93,6 +94,13 @@ public class UtilsTest {
         ZonelessTimestamp timestamp = new ZonelessTimestamp(LocalDateTime.of(2021, 3, 14, 2, 30, 5, 120000000));
         assertEquals(timestamp.toLocalDateTime(), LocalDateTime.of(2021, 3, 14, 2, 30, 5, 120000000));
         assertEquals(timestamp.toString(), "2021-03-14 02:30:05.12");
+        Locale defaultLocale = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("ar-EG"));
+        try {
+            assertEquals(timestamp.toString(), "2021-03-14 02:30:05.12");
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
         assertEquals(new ZonelessTimestamp(LocalDateTime.of(2021, 3, 14, 2, 30)).toString(),
                 "2021-03-14 02:30:00.0");
     }
