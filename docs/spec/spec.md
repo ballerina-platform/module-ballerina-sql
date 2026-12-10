@@ -1507,7 +1507,7 @@ By default, the value of an OUT parameter is converted to the target type accord
 | `SQLXML` | `xml` | The parsed XML value. |
 | `ARRAY` | An array type | As specified in the array table below. |
 
-When the value of an OUT or INOUT parameter is SQL `NULL`, `get` returns `()` for an optional target type `T?` (rule 4 of [§12.6](#126-reading-out-and-inout-parameters)), and an `sql:Error` for any other target type.
+When the value of an OUT or INOUT parameter is SQL `NULL`, `get` returns `()` for a target type that includes `()`, such as an optional type `T?` (rule 4 of [§12.6](#126-reading-out-and-inout-parameters)), `anydata` or `json`, and an `sql:Error` for any other target type.
 
 For an array OUT parameter, the target type is matched by its name, so `int[]` matches but `int?[]` and `(int[] & readonly)` do not. The elements are converted as follows:
 
@@ -1526,7 +1526,7 @@ For an array OUT parameter, the target type is matched by its name, so `int[]` m
 | `BinaryArrayOutParameter`, `VarBinaryArrayOutParameter` | `byte[][]`, `string[]` |
 | `ArrayOutParameter` | `string[]`, `boolean[]`, `int[]`, `float[]`, `decimal[]`, `byte[][]`, `time:Date[]`, `time:TimeOfDay[]`, `time:Civil[]`; the elements are converted from the element values the driver returns. By default, any other array type results in a `sql:UnsupportedTypeError`. |
 
-When the SQL array is empty, `get` returns an empty array of the target type. An SQL `NULL` array is handled as any SQL `NULL` value (see above). When the array contains SQL `NULL` elements, the result of `get` is _unspecified_.
+When the SQL array is empty, `get` returns an empty array of the target type, or a `sql:TypeMismatchError` when the target type is a fixed-length array type of positive length, such as `int[2]`. An SQL `NULL` array is handled as any SQL `NULL` value (see above). When the array contains SQL `NULL` elements, the result of `get` is _unspecified_.
 
 ### 12.8. Cursor parameters
 

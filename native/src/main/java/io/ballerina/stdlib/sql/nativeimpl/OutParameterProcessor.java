@@ -207,7 +207,7 @@ public class OutParameterProcessor {
                 throw new ApplicationError(parameterType + " 'get' function does not support union return type.");
             }
             if (isNull) {
-                if (ballerinaType != describingType) {
+                if (describingType.isNilable()) {
                     return null;
                 }
                 throw new TypeMismatchError(String.format(
@@ -230,7 +230,13 @@ public class OutParameterProcessor {
                     Array array = (Array) value;
                     Object[] dataArray = (Object[]) array.getArray();
                     if (dataArray.length == 0 && ballerinaType.getTag() == TypeTags.ARRAY_TAG) {
-                        return ValueCreator.createArrayValue((ArrayType) ballerinaType);
+                        ArrayType arrayType = (ArrayType) ballerinaType;
+                        if (arrayType.getState() == ArrayType.ArrayState.CLOSED && arrayType.getSize() > 0) {
+                            throw new TypeMismatchError(String.format(
+                                    "The empty SQL array of the %s cannot be converted to the type '%s'.",
+                                    parameterType, Utils.getBTypeName(ballerinaType)));
+                        }
+                        return ValueCreator.createArrayValue(arrayType);
                     }
                     if (dataArray.length != 0) {
                         String objectType = TypeUtils.getType(result).getName();

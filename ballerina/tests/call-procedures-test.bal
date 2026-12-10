@@ -22,6 +22,10 @@ string proceduresDB = urlPrefix + "9012/Procedures";
 
 type IntArray int[];
 type Bytes byte[];
+
+type IntPair int[2];
+
+type EmptyInts int[0];
 type StringArray string[];
 type BooleanArray boolean[];
 type FloatArray float[];
@@ -223,6 +227,8 @@ function testCallWithNumericTypesOutParamsForInvalidInValue() returns error? {
     test:assertTrue(paraBit.get(boolean) is TypeMismatchError, "NULL into boolean did not fail.");
     test:assertTrue(paraDecimal.get(decimal) is TypeMismatchError, "NULL into decimal did not fail.");
     test:assertTrue(paraDouble.get(float) is TypeMismatchError, "NULL into float did not fail.");
+    test:assertEquals(paraNumeric.get(anydata), (), "NULL into anydata did not return nil.");
+    test:assertEquals(paraNumeric.get(json), (), "NULL into json did not return nil.");
     check ret.close();
     check dbClient.close();
 }
@@ -1776,6 +1782,8 @@ function testCallOutParameterConversions() returns error? {
     int numericValue = check numeric.get();
     int|Error fractionValue = fraction.get();
     int[] emptyValue = check empty.get();
+    EmptyInts emptyFixedValue = check empty.get();
+    IntPair|Error emptyPairValue = empty.get();
     check ret.close();
     check dbClient.close();
 
@@ -1784,6 +1792,8 @@ function testCallOutParameterConversions() returns error? {
     test:assertEquals(numericValue, 12);
     test:assertTrue(fractionValue is TypeMismatchError, "NUMERIC 12.34 into int did not fail.");
     test:assertEquals(emptyValue, []);
+    test:assertEquals(emptyFixedValue, []);
+    test:assertTrue(emptyPairValue is TypeMismatchError, "Empty array into int[2] did not fail.");
 }
 
 @test:Config {
