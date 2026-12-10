@@ -61,6 +61,9 @@ import java.sql.Struct;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.DateTimeException;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
@@ -68,6 +71,7 @@ import java.time.OffsetTime;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Iterator;
 import java.util.Locale;
@@ -288,20 +292,13 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                 if (innerValue == null) {
                     arrayData[i] = null;
                 } else if (innerValue instanceof BString) {
-                    arrayData[i] = Date.valueOf(innerValue.toString());
+                    arrayData[i] = parseDate(innerValue.toString());
                 } else if (innerValue instanceof BMap) {
-                    BMap dateMap = (BMap) innerValue;
-                    int year = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                            fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_YEAR)));
-                    int month = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                            fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_MONTH)));
-                    int day = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                            fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_DAY)));
-                    arrayData[i] = Date.valueOf(year + "-" + month + "-" + day);
+                    arrayData[i] = toDate((BMap) innerValue);
                 } else {
                     throw Utils.throwInvalidParameterError(innerValue, "Date Array");
                 }
-            } catch (ArithmeticException | IllegalArgumentException ex) {
+            } catch (ArithmeticException | IllegalArgumentException | DateTimeException ex) {
                 throw new ConversionError("Unsupported value: " + innerValue + " for Date Array");
             }
         }
@@ -366,7 +363,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                                 ZoneOffset.ofHoursMinutesSeconds(zoneHours, zoneMinutes, intZoneSecond));
                         arrayData[i] = offsetTime;
                     } else {
-                        arrayData[i] = Time.valueOf(localTime);
+                        arrayData[i] = toTime(localTime);
                     }
                 } else {
                     throw Utils.throwInvalidParameterError(innerValue, "Time Array");
@@ -489,9 +486,9 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                 } else if (innerValue instanceof BArray) {
                     //this is mapped to time:Utc
                     BArray dateTimeStruct = (BArray) innerValue;
-                    ZonedDateTime zonedDt = TimeValueHandler.createZonedDateTimeFromUtc(dateTimeStruct);
-                    Timestamp timestamp = new Timestamp(zonedDt.toInstant().toEpochMilli());
-                    arrayData[i] = timestamp;
+                    Instant instant = TimeValueHandler.createZonedDateTimeFromUtc(dateTimeStruct).toInstant()
+                            .truncatedTo(ChronoUnit.MILLIS);
+                    arrayData[i] = OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
                 } else if (innerValue instanceof BMap) {
                     //this is mapped to time:Civil
                     BMap dateMap = (BMap) innerValue;
@@ -544,7 +541,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                                 ZoneOffset.ofHoursMinutesSeconds(zoneHours, zoneMinutes, intZoneSecond));
                         arrayData[i] = offsetDateTime;
                     } else {
-                        arrayData[i] = Timestamp.valueOf(localDateTime);
+                        arrayData[i] = localDateTime;
                     }
                 } else {
                     throw Utils.throwInvalidParameterError(value, "TIMESTAMP ARRAY");
@@ -555,9 +552,14 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         }
         if (containsTimeZone) {
             return new Object[]{arrayData, Constants.SqlArrays.TIMESTAMP_WITH_TIMEZONE};
-        } else {
-            return new Object[]{arrayData, Constants.SqlArrays.TIMESTAMP};
         }
+        // Without time zones, every OffsetDateTime is a time:Utc value, bound by its UTC fields.
+        for (int i = 0; i < arrayLength; i++) {
+            if (arrayData[i] instanceof OffsetDateTime offsetDateTime) {
+                arrayData[i] = offsetDateTime.toLocalDateTime();
+            }
+        }
+        return new Object[]{arrayData, Constants.SqlArrays.TIMESTAMP};
     }
 
     private Object[] getStringValueArrayData(Object value, String type) throws DataError {
@@ -616,7 +618,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
 
     protected void setXml(Connection connection, PreparedStatement preparedStatement, int index, BXml value)
             throws SQLException, DataError {
-        preparedStatement.setObject(index, value.getTextValue(), Types.SQLXML);
+        preparedStatement.setObject(index, value.toString(), Types.SQLXML);
     }
 
     @Override
@@ -755,6 +757,16 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         }
     }
 
+    private static void setLocalDateTime(PreparedStatement preparedStatement, int index, LocalDateTime value)
+            throws SQLException {
+        try {
+            preparedStatement.setObject(index, value);
+        } catch (SQLFeatureNotSupportedException e) {
+            // Drivers without JDBC 4.2 date-time support.
+            preparedStatement.setTimestamp(index, Timestamp.valueOf(value));
+        }
+    }
+
     private void setDateTimeAndTimestamp(PreparedStatement preparedStatement, String sqlType, int index, Object value)
             throws SQLException, DataError {
         boolean timeZone = false;
@@ -821,7 +833,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                                 ZoneOffset.ofHoursMinutesSeconds(zoneHours, zoneMinutes, intZoneSecond));
                         preparedStatement.setObject(index, offsetDateTime, Types.TIMESTAMP_WITH_TIMEZONE);
                     } else {
-                        preparedStatement.setTimestamp(index, Timestamp.valueOf(localDateTime));
+                        setLocalDateTime(preparedStatement, index, localDateTime);
                     }
                 } catch (Throwable ex) {
                     if (ex instanceof SQLFeatureNotSupportedException) {
@@ -879,8 +891,21 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
     }
 
     protected void setText(PreparedStatement preparedStatement, int index, Object value)
-            throws SQLException {
-        setString(preparedStatement, index, value);
+            throws SQLException, DataError {
+        if (value instanceof BObject objectValue) {
+            ObjectType objectValueType = (ObjectType) TypeUtils.getReferredType(TypeUtils.getType(objectValue));
+            if (objectValueType.getName().equalsIgnoreCase(Constants.READ_CHAR_CHANNEL_STRUCT) &&
+                    objectValueType.getPackage().toString()
+                            .equalsIgnoreCase(IOUtils.getIOPackage().toString())) {
+                CharacterChannel charChannel = (CharacterChannel) objectValue.getNativeData(
+                        IOConstants.CHARACTER_CHANNEL_NAME);
+                preparedStatement.setCharacterStream(index, new CharacterChannelReader(charChannel));
+            } else {
+                throw Utils.throwInvalidParameterError(value, Constants.SqlTypes.TEXT);
+            }
+        } else {
+            setString(preparedStatement, index, value);
+        }
     }
 
     protected void setChar(PreparedStatement preparedStatement, int index, Object value)
@@ -985,9 +1010,9 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
             preparedStatement.setNull(index, Types.FLOAT);
         } else if (value instanceof Double || value instanceof Long ||
                 value instanceof Float || value instanceof Integer) {
-            preparedStatement.setFloat(index, ((Number) value).floatValue());
+            preparedStatement.setDouble(index, ((Number) value).doubleValue());
         } else if (value instanceof BDecimal) {
-            preparedStatement.setFloat(index, ((BDecimal) value).decimalValue().floatValue());
+            preparedStatement.setDouble(index, ((BDecimal) value).decimalValue().doubleValue());
         } else {
             throw Utils.throwInvalidParameterError(value, sqlType);
         }
@@ -1164,24 +1189,40 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
         } else {
             try {
                 if (value instanceof BString) {
-                    date = Date.valueOf(value.toString());
+                    date = parseDate(value.toString());
                 } else if (value instanceof BMap) {
-                    BMap dateMap = (BMap) value;
-                    int year = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                            fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_YEAR)));
-                    int month = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                            fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_MONTH)));
-                    int day = Math.toIntExact(dateMap.getIntValue(StringUtils.
-                            fromString(io.ballerina.stdlib.time.util.Constants.DATE_RECORD_DAY)));
-                    date = Date.valueOf(year + "-" + month + "-" + day);
+                    date = toDate((BMap) value);
                 } else {
                     throw Utils.throwInvalidParameterError(value, sqlType);
                 }
-            } catch (IllegalArgumentException | ArithmeticException e) {
+            } catch (IllegalArgumentException | ArithmeticException | DateTimeException e) {
                 throw new ConversionError("Unsupported value: " + value + " for Date Value");
             }
             preparedStatement.setDate(index, date);
         }
+    }
+
+    private static Time toTime(LocalTime localTime) {
+        // Time.valueOf(LocalTime) drops the fraction; a Time holds it to the millisecond.
+        return new Time(Timestamp.valueOf(LocalDate.EPOCH.atTime(localTime)).getTime());
+    }
+
+    private static Date parseDate(String value) {
+        // Date.valueOf checks the yyyy-[m]m-[d]d form but rolls invalid days over to the next month.
+        Date.valueOf(value);
+        String[] fields = value.split("-");
+        return Date.valueOf(LocalDate.of(Integer.parseInt(fields[0]), Integer.parseInt(fields[1]),
+                Integer.parseInt(fields[2])));
+    }
+
+    private static Date toDate(BMap dateMap) {
+        int year = Math.toIntExact(dateMap.getIntValue(
+                io.ballerina.stdlib.time.util.Constants.DATE_RECORD_YEAR_BSTRING));
+        int month = Math.toIntExact(dateMap.getIntValue(
+                io.ballerina.stdlib.time.util.Constants.DATE_RECORD_MONTH_BSTRING));
+        int day = Math.toIntExact(dateMap.getIntValue(
+                io.ballerina.stdlib.time.util.Constants.DATE_RECORD_DAY_BSTRING));
+        return Date.valueOf(LocalDate.of(year, month, day));
     }
 
     protected void setDateArray(Connection conn, PreparedStatement preparedStatement, int index, Object value)
@@ -1240,7 +1281,7 @@ public class DefaultStatementParameterProcessor extends AbstractStatementParamet
                                 ZoneOffset.ofHoursMinutesSeconds(zoneHours, zoneMinutes, intZoneSecond));
                         preparedStatement.setObject(index, offsetTime, Types.TIME_WITH_TIMEZONE);
                     } else {
-                        preparedStatement.setTime(index, Time.valueOf(localTime));
+                        preparedStatement.setTime(index, toTime(localTime));
                     }
                 } catch (Throwable ex) {
                     if (ex instanceof SQLFeatureNotSupportedException) {

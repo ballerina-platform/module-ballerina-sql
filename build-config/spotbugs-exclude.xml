@@ -116,4 +116,9 @@
         <Class name="io.ballerina.stdlib.sql.observability.SqlMetricsTracker"/>
         <Bug pattern="DE_MIGHT_IGNORE"/>
     </Match>
+    <!-- Equality stays that of java.sql.Timestamp, so values compare with driver timestamps by instant. -->
+    <Match>
+        <Class name="io.ballerina.stdlib.sql.utils.ZonelessTimestamp"/>
+        <Bug pattern="EQ_DOESNT_OVERRIDE_EQUALS"/>
+    </Match>
 </FindBugsFilter>

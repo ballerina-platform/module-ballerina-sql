@@ -18,15 +18,29 @@
 
 package io.ballerina.stdlib.sql.utils;
 
+import io.ballerina.runtime.api.types.PredefinedTypes;
 import io.ballerina.runtime.api.types.StructureType;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.stdlib.sql.TestUtils;
+import io.ballerina.stdlib.sql.parameterprocessor.DefaultResultParameterProcessor;
 import org.testng.annotations.Test;
 
+import java.lang.reflect.Proxy;
+import java.sql.CallableStatement;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.sql.Timestamp;
+import java.sql.Types;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertNull;
 
 /**
  * Utils class test.
@@ -55,5 +69,71 @@ public class UtilsTest {
         list.add(columnDefinition2);
         StructureType structureType = Utils.getDefaultRecordType(list);
         assertEquals(structureType.getFlags(), 0);
+    }
+
+    @Test
+    void getResultReadsFloatColumnAsDoubleTest() throws Exception {
+        ResultSet resultSet = (ResultSet) Proxy.newProxyInstance(ResultSet.class.getClassLoader(),
+                new Class<?>[]{ResultSet.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getFloat" -> 1.1f;
+                    case "getDouble" -> 1.1d;
+                    case "wasNull" -> false;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        PrimitiveTypeColumnDefinition floatColumn = new PrimitiveTypeColumnDefinition("float_type", Types.FLOAT,
+                "FLOAT", true, 1, "float_type", PredefinedTypes.TYPE_FLOAT);
+        PrimitiveTypeColumnDefinition realColumn = new PrimitiveTypeColumnDefinition("real_type", Types.REAL,
+                "REAL", true, 1, "real_type", PredefinedTypes.TYPE_FLOAT);
+        assertEquals(Utils.getResult(resultSet, 1, floatColumn, DefaultResultParameterProcessor.getInstance()), 1.1d);
+        assertEquals(Utils.getResult(resultSet, 1, realColumn, DefaultResultParameterProcessor.getInstance()),
+                (double) 1.1f);
+    }
+
+    @Test
+    void zonelessTimestampKeepsFieldsTest() {
+        ZonelessTimestamp timestamp = new ZonelessTimestamp(LocalDateTime.of(2021, 3, 14, 2, 30, 5, 120000000));
+        assertEquals(timestamp.toLocalDateTime(), LocalDateTime.of(2021, 3, 14, 2, 30, 5, 120000000));
+        assertEquals(timestamp.toString(), "2021-03-14 02:30:05.12");
+        Locale defaultLocale = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("ar-EG"));
+        try {
+            assertEquals(timestamp.toString(), "2021-03-14 02:30:05.12");
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
+        assertEquals(new ZonelessTimestamp(LocalDateTime.of(2021, 3, 14, 2, 30)).toString(),
+                "2021-03-14 02:30:00.0");
+    }
+
+    @Test
+    void readsTimestampsInDaylightSavingGapTest() throws Exception {
+        TimeZone defaultZone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        // 2021-03-14 02:30 does not exist in America/New_York.
+        LocalDateTime gapTime = LocalDateTime.of(2021, 3, 14, 2, 30);
+        try (Connection connection = DriverManager.getConnection("jdbc:hsqldb:mem:zoneless", "SA", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("CREATE PROCEDURE gap_time(OUT o TIMESTAMP) BEGIN ATOMIC " +
+                    "SET o = TIMESTAMP '2021-03-14 02:30:00'; END");
+            try (ResultSet resultSet = statement.executeQuery("SELECT TIMESTAMP '2021-03-14 02:30:00', " +
+                    "ARRAY[TIMESTAMP '2021-03-14 02:30:00', NULL] FROM (VALUES (0))")) {
+                resultSet.next();
+                Timestamp timestamp = Utils.getTimestamp(resultSet, 1);
+                assertEquals(timestamp.toLocalDateTime(), gapTime);
+                assertEquals(timestamp.toString(), "2021-03-14 02:30:00.0");
+                assertEquals(Utils.toUtcEpochMillis(timestamp), 1615689000000L);
+
+                Object[] elements = Utils.getArrayElements(resultSet.getArray(2));
+                assertEquals(((Timestamp) elements[0]).toLocalDateTime(), gapTime);
+                assertNull(elements[1]);
+            }
+            try (CallableStatement callableStatement = connection.prepareCall("{call gap_time(?)}")) {
+                callableStatement.registerOutParameter(1, Types.TIMESTAMP);
+                callableStatement.execute();
+                assertEquals(Utils.getTimestamp(callableStatement, 1).toLocalDateTime(), gapTime);
+            }
+        } finally {
+            TimeZone.setDefault(defaultZone);
+        }
     }
 }

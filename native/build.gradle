@@ -41,6 +41,7 @@ dependencies {
     implementation group: 'com.atomikos', name: 'transactions-jdbc', version: "${atomikosLibVersion}"
 
     implementation group: 'org.testng', name: 'testng', version: "${testngVersion}"
+    testImplementation group: 'org.hsqldb', name: 'hsqldb', version: "${hsqlDriverVersion}"
 }
 
 tasks.withType(JavaCompile) {

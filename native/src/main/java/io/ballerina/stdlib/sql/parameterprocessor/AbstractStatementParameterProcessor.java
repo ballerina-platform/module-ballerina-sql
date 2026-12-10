@@ -18,6 +18,7 @@
 
 package io.ballerina.stdlib.sql.parameterprocessor;
 
+import io.ballerina.runtime.api.types.Type;
 import io.ballerina.runtime.api.types.TypeTags;
 import io.ballerina.runtime.api.utils.TypeUtils;
 import io.ballerina.runtime.api.values.BArray;
@@ -250,10 +251,26 @@ public abstract class AbstractStatementParameterProcessor {
             } else if (object instanceof BArray) {
                 BArray objectArray = (BArray) object;
 
-                // If the type passed is time:Utc
-                if (objectArray.getType().toString().equals(Constants.SqlTypes.UTC)) {
-                    setTimestamp(preparedStatement, objectArray.getType().getName(), index, objectArray);
-                    return Types.TIMESTAMP;
+                if (TypeUtils.getImpliedType(objectArray.getType()).getTag() == TypeTags.TUPLE_TAG) {
+                    // A `time:Utc` from the time APIs has an anonymous tuple type, so it is matched by shape.
+                    if (isUtc(objectArray)) {
+                        setTimestamp(preparedStatement, objectArray.getType().getName(), index, objectArray);
+                        return Types.TIMESTAMP;
+                    }
+                    throw new DataError("A tuple parameter other than time:Utc is not supported, but found "
+                            + objectArray.getType() + ".");
+                }
+
+                Type elementType = TypeUtils.getImpliedType(objectArray.getElementType());
+                if (elementType.getTag() == TypeTags.RECORD_TYPE_TAG) {
+                    String recordName = elementType.getName();
+                    if (recordName.equals(Constants.SqlTypes.CIVIL)) {
+                        setDateTimeArray(connection, preparedStatement, index, objectArray);
+                        return Types.ARRAY;
+                    } else if (recordName.equals(Constants.SqlTypes.TIME_RECORD)) {
+                        setTimeArray(connection, preparedStatement, index, objectArray);
+                        return Types.ARRAY;
+                    }
                 }
 
                 String type = objectArray.getElementType().toString();
@@ -601,5 +618,9 @@ public abstract class AbstractStatementParameterProcessor {
                 sqlTypeValue = setCustomBOpenRecord(connection, preparedStatement, index, value, returnType);
         }
         return sqlTypeValue;
+    }
+
+    private static boolean isUtc(BArray tuple) {
+        return tuple.size() == 2 && tuple.get(0) instanceof Long && tuple.get(1) instanceof BDecimal;
     }
 }

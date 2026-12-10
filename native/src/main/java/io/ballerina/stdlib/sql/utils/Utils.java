@@ -56,6 +56,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.sql.Array;
 import java.sql.CallableStatement;
 import java.sql.Clob;
 import java.sql.Connection;
@@ -70,6 +71,7 @@ import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -203,6 +205,86 @@ public class Utils {
 
     public static BArray createTimeStruct(long millis) {
         return TimeValueHandler.createUtcFromMilliSeconds(millis);
+    }
+
+    /**
+     * Reads a {@code TIMESTAMP} column without applying the JVM default time zone.
+     *
+     * @param resultSet   the result set positioned on a row
+     * @param columnIndex the column index
+     * @return the value, or {@code null} for SQL {@code NULL}
+     * @throws SQLException if the driver cannot read the column
+     */
+    public static Timestamp getTimestamp(ResultSet resultSet, int columnIndex) throws SQLException {
+        LocalDateTime value;
+        try {
+            value = resultSet.getObject(columnIndex, LocalDateTime.class);
+        } catch (SQLException e) {
+            // Drivers without JDBC 4.2 date-time support, or columns that store a time zone.
+            return resultSet.getTimestamp(columnIndex);
+        }
+        return value == null ? null : new ZonelessTimestamp(value);
+    }
+
+    /**
+     * Reads a {@code TIMESTAMP} OUT parameter without applying the JVM default time zone.
+     *
+     * @param statement  the executed statement
+     * @param paramIndex the parameter index
+     * @return the value, or {@code null} for SQL {@code NULL}
+     * @throws SQLException if the driver cannot read the parameter
+     */
+    public static Timestamp getTimestamp(CallableStatement statement, int paramIndex) throws SQLException {
+        LocalDateTime value;
+        try {
+            value = statement.getObject(paramIndex, LocalDateTime.class);
+        } catch (SQLException e) {
+            // Drivers such as pgjdbc only return OUT parameters as the class built during execution.
+            return statement.getTimestamp(paramIndex);
+        }
+        return value == null ? null : new ZonelessTimestamp(value);
+    }
+
+    /**
+     * Returns the elements of an SQL array, reading {@code TIMESTAMP} elements without applying the JVM default
+     * time zone.
+     *
+     * @param array the SQL array
+     * @return the elements
+     * @throws SQLException if the driver cannot read the array
+     */
+    public static Object[] getArrayElements(Array array) throws SQLException {
+        Object[] elements = (Object[]) array.getArray();
+        if (elements == null || Arrays.stream(elements).noneMatch(Timestamp.class::isInstance)) {
+            return elements;
+        }
+        Object[] zonelessElements = Arrays.copyOf(elements, elements.length);
+        try (ResultSet elementResultSet = array.getResultSet()) {
+            int i = 0;
+            while (elementResultSet.next()) {
+                if (i == elements.length) {
+                    return elements;
+                }
+                LocalDateTime value = elementResultSet.getObject(2, LocalDateTime.class);
+                zonelessElements[i++] = value == null ? null : new ZonelessTimestamp(value);
+            }
+            return i == elements.length ? zonelessElements : elements;
+        } catch (SQLException e) {
+            // Drivers that cannot read the elements as LocalDateTime, such as for zoned element types.
+            return elements;
+        }
+    }
+
+    /**
+     * Returns the milliseconds from the epoch to the local date-time of a driver value, interpreted in UTC.
+     *
+     * @param value a `DATE`, `TIME` or `TIMESTAMP` value as returned by the driver
+     * @return the milliseconds from the epoch
+     */
+    public static long toUtcEpochMillis(java.util.Date value) {
+        LocalDateTime localDateTime = value instanceof Timestamp timestamp ? timestamp.toLocalDateTime()
+                : new Timestamp(value.getTime()).toLocalDateTime();
+        return localDateTime.toInstant(ZoneOffset.UTC).toEpochMilli();
     }
 
     public static Object getGeneratedKeys(ResultSet rs) throws SQLException {
@@ -574,8 +656,8 @@ public class Utils {
             case Types.BIGINT:
                 return resultParameterProcessor.processLongResult(resultSet, columnIndex, sqlType, ballerinaType);
             case Types.REAL:
-            case Types.FLOAT:
                 return resultParameterProcessor.processFloatResult(resultSet, columnIndex, sqlType, ballerinaType);
+            case Types.FLOAT:
             case Types.DOUBLE:
                 return resultParameterProcessor.processDoubleResult(resultSet, columnIndex, sqlType, ballerinaType);
             case Types.NUMERIC:

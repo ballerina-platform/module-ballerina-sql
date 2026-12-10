@@ -17,15 +17,29 @@
  */
 package io.ballerina.stdlib.sql.parameterprocessor;
 
+import io.ballerina.runtime.api.creators.TypeCreator;
+import io.ballerina.runtime.api.creators.ValueCreator;
 import io.ballerina.runtime.api.types.PredefinedTypes;
+import io.ballerina.runtime.api.types.TupleType;
+import io.ballerina.runtime.api.values.BArray;
+import io.ballerina.runtime.api.values.BMap;
 import io.ballerina.runtime.api.values.BString;
 import io.ballerina.stdlib.sql.TestUtils;
 import io.ballerina.stdlib.sql.exception.ApplicationError;
 import org.testng.annotations.Test;
 
+import java.lang.reflect.Proxy;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Struct;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TimeZone;
 
 import static io.ballerina.runtime.api.utils.StringUtils.fromString;
 import static org.testng.Assert.assertEquals;
@@ -547,5 +561,83 @@ public class DefaultStatementParameterProcessorTest {
         } catch (Exception e) {
             fail("Exception received");
         }
+    }
+
+    @Test
+    void getDateTimeValueArrayDataKeepsUtcFieldsInDaylightSavingGapTest() throws Exception {
+        TimeZone defaultZone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        try {
+            TupleType utcType = TypeCreator.createTupleType(
+                    List.of(PredefinedTypes.TYPE_INT, PredefinedTypes.TYPE_DECIMAL));
+            // 2021-03-14T02:30:00Z, a local time that does not exist in America/New_York.
+            BArray utc = ValueCreator.createTupleValue(utcType);
+            utc.add(0, 1615689000L);
+            utc.add(1, ValueCreator.createDecimalValue("0"));
+            BArray array = ValueCreator.createArrayValue(TypeCreator.createArrayType(utcType));
+            array.append(utc);
+
+            Object[] arrayData = (Object[]) new DefaultStatementParameterProcessor()
+                    .getDateTimeValueArrayData(array)[0];
+            assertEquals(arrayData[0], LocalDateTime.of(2021, 3, 14, 2, 30));
+        } finally {
+            TimeZone.setDefault(defaultZone);
+        }
+    }
+
+    @Test
+    void getDateTimeValueArrayDataKeepsCivilFieldsInDaylightSavingGapTest() throws Exception {
+        TimeZone defaultZone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+        try {
+            BArray array = ValueCreator.createArrayValue(TypeCreator.createArrayType(PredefinedTypes.TYPE_MAP));
+            array.append(gapCivil());
+            Object[] arrayData = (Object[]) new DefaultStatementParameterProcessor()
+                    .getDateTimeValueArrayData(array)[0];
+            assertEquals(arrayData[0], LocalDateTime.of(2021, 3, 14, 2, 30));
+        } finally {
+            TimeZone.setDefault(defaultZone);
+        }
+    }
+
+    @Test
+    void setTimestampBindsCivilAsLocalDateTimeTest() throws Exception {
+        Map<String, Object> bound = new HashMap<>();
+        new DefaultStatementParameterProcessor() {
+            void bind() throws Exception {
+                setTimestamp(recordingStatement(bound, false), "TIMESTAMP", 1, gapCivil());
+            }
+        }.bind();
+        assertEquals(bound.get("setObject"), LocalDateTime.of(2021, 3, 14, 2, 30));
+
+        Map<String, Object> fallback = new HashMap<>();
+        new DefaultStatementParameterProcessor() {
+            void bind() throws Exception {
+                setTimestamp(recordingStatement(fallback, true), "TIMESTAMP", 1, gapCivil());
+            }
+        }.bind();
+        assertEquals(fallback.get("setTimestamp"), Timestamp.valueOf(LocalDateTime.of(2021, 3, 14, 2, 30)));
+    }
+
+    private static BMap<BString, Object> gapCivil() {
+        // 2021-03-14 02:30 does not exist in America/New_York.
+        BMap<BString, Object> civil = ValueCreator.createMapValue();
+        civil.put(fromString("year"), 2021L);
+        civil.put(fromString("month"), 3L);
+        civil.put(fromString("day"), 14L);
+        civil.put(fromString("hour"), 2L);
+        civil.put(fromString("minute"), 30L);
+        return civil;
+    }
+
+    private static PreparedStatement recordingStatement(Map<String, Object> bound, boolean withoutJavaTime) {
+        return (PreparedStatement) Proxy.newProxyInstance(PreparedStatement.class.getClassLoader(),
+                new Class<?>[]{PreparedStatement.class}, (proxy, method, args) -> {
+                    if (withoutJavaTime && method.getName().equals("setObject")) {
+                        throw new SQLFeatureNotSupportedException();
+                    }
+                    bound.put(method.getName(), args[1]);
+                    return null;
+                });
     }
 }
